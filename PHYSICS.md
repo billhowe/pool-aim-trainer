@@ -197,6 +197,38 @@ Each shot is built in four steps:
 4. Re-run the chosen shot in full, cue ball included. That run decides the
    bet, and it is the run you watch.
 
+## 9. Table conditions
+
+Each shot is played on one of five presets (random by default, fixed in
+Settings). The overlay names the preset and shows its real parameters.
+
+| Preset | Table speed 1/μ_eff | Lag time, one length | Rail e | Sliding μs | Ball friction × | Table |
+|---|---|---|---|---|---|---|
+| Fast: new tournament worsted | 100 | 7.1 s | 0.85 | 0.20 | 1.0 | 9 ft |
+| Standard: broken-in worsted | 78 | 6.3 s | 0.82 | 0.20 | 1.0 | 9 ft |
+| Slow: old cloth, humid | 60 | 5.5 s | 0.76 | 0.22 | 1.15 | 9 ft |
+| Dirty balls | 74 | 6.1 s | 0.82 | 0.20 | 1.6 | 9 ft |
+| Bar box: napped wool, 7 ft | 50 | 4.4 s | 0.78 | 0.25 | 1.2 | 7 ft (78 × 39 in) |
+
+"Table speed" is Shepard's measure (P1.5): 1/μ_eff, where μ_eff g is the
+rolling deceleration. "Lag time" is how long a ball takes to roll exactly one
+table length and stop: t = √(2d / μ_eff g).
+
+**How firm these numbers are:**
+- *Rolling resistance:* the published range is μ ≈ 0.005–0.015 (pooltool's
+  default is 0.01, and Shepard's example table is 1/97). The presets span
+  1/100 to 1/50, and the slow end, μ = 0.02, is deliberately beyond that range
+  for napped bar cloth. These are informed estimates, not measurements of
+  particular cloths.
+- *Rail restitution:* measurements (Mathavan 2010) put it at about 0.7–0.9,
+  and it drops on older rails.
+- *Ball friction multiplier:* Alciatore reports that dirty or chalk-smudged
+  balls throw noticeably more than clean polished balls. No published fit
+  exists for this, so the multipliers are estimates.
+
+All five can be changed in `CONDITIONS` in `src/physics.js`. A real table can
+be calibrated by timing a one-length lag: μ_eff = 2d / (g t²).
+
 ## Known limitations
 
 - Ball–cloth friction during the cue impact is ignored, and so is the ball's

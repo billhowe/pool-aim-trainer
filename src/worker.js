@@ -1,10 +1,10 @@
 // Generates shots off the main thread.
-import { DEFAULTS, buildTable } from './physics.js';
+import { DEFAULTS, buildTable, applyConditions } from './physics.js';
 import { generateShot, rng } from './shots.js';
 
 self.onmessage = (e) => {
   const { id, settings, seed } = e.data;
-  const P = { ...DEFAULTS, bbModel: settings.model };
+  const P = applyConditions({ ...DEFAULTS, bbModel: settings.model }, settings.cond);
   const table = buildTable(P);
   const rand = rng(seed);
   const t0 = performance.now();
@@ -13,6 +13,7 @@ self.onmessage = (e) => {
     shot.seed = seed;
     shot.genMs = performance.now() - t0;
     shot.model = settings.model;
+    shot.cond = settings.cond;
   }
   self.postMessage({ id, shot });
 };

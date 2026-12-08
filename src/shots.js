@@ -119,7 +119,7 @@ export function generateShot(table, rand, opts = {}) {
     } else {
       b = (rand() - 0.5) * 0.8;
     }
-    const V0 = 0.7 + rand() * 2.6; // cue stick speed, m/s
+    const V0 = 0.5 + rand() * 2.0; // cue stick speed, m/s (cue ball ~0.8-3.8 m/s)
     let el = (2 + rand() * 4) * DEG; // cue elevation, typical 2-6 degrees
     // If the cue ball is near a rail behind the shot, the butt must clear
     // the rail, so raise the elevation as a player would (this adds swerve).

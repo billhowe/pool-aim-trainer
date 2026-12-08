@@ -41,7 +41,35 @@ export const DEFAULTS = {
   cornerJaw: 0.06,           // length of the modelled pocket facing
   sideJaw: 0.05,
   dt: 2e-4,
+  throwK: 1,                 // ball-condition multiplier on ball-ball friction
 };
+
+// Table conditions. Each preset is a set of physical parameters; see
+// PHYSICS.md section 9 for where the numbers come from and how firm they are.
+// tableSpeed is Shepard's 1/mu_eff (P1.5): higher is faster.
+export const CONDITIONS = {
+  fast: { name: 'Fast', desc: 'New tournament worsted cloth, clean balls', size: 9, tableSpeed: 100, muS: 0.20, eC: 0.85, throwK: 1.0 },
+  standard: { name: 'Standard', desc: 'Broken-in worsted cloth, clean balls', size: 9, tableSpeed: 78, muS: 0.20, eC: 0.82, throwK: 1.0 },
+  slow: { name: 'Slow', desc: 'Older cloth on a humid night, tired rails', size: 9, tableSpeed: 60, muS: 0.22, eC: 0.76, throwK: 1.15 },
+  dirty: { name: 'Dirty balls', desc: 'Standard cloth, balls not cleaned, chalk smudges', size: 9, tableSpeed: 74, muS: 0.20, eC: 0.82, throwK: 1.6 },
+  bar: { name: 'Bar box', desc: '7 ft coin-op table, napped wool cloth', size: 7, tableSpeed: 50, muS: 0.25, eC: 0.78, throwK: 1.2 },
+};
+
+export function applyConditions(base, key) {
+  const c = CONDITIONS[key] || CONDITIONS.standard;
+  const IN = 0.0254;
+  const P = { ...base, muR: 1 / c.tableSpeed, muS: c.muS, eC: c.eC, throwK: c.throwK };
+  if (c.size === 7) { P.L = 78 * IN; P.W = 39 * IN; } else { P.L = 100 * IN; P.W = 50 * IN; }
+  P.cond = key;
+  return P;
+}
+
+// Time for a rolling ball to travel exactly one table length (cushion to
+// cushion) and stop: Shepard's lag measure, t = sqrt(2 d / (mu g)).
+export function lagTime(P) {
+  const d = P.L - 2 * P.R;
+  return Math.sqrt(2 * d / (P.muR * P.g));
+}
 
 // --- small vector helpers (arrays [x,y,z]) ---
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -224,7 +252,8 @@ function rotate(b, dt) {
 
 // ---------------------------------------------------------------- collisions
 export function bbFriction(vrel, P) {
-  return P.bbModel === 'shepard' ? P.muBBShepard : P.bbA + P.bbB * Math.exp(-P.bbC * vrel);
+  const mu = P.bbModel === 'shepard' ? P.muBBShepard : P.bbA + P.bbB * Math.exp(-P.bbC * vrel);
+  return mu * (P.throwK || 1);
 }
 
 // Ball-ball impulse with friction (Shepard 4.x; stick limit as Alciatore TP A-14).

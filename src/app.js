@@ -1,11 +1,12 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { DEFAULTS, buildTable, makeBall, strike } from './physics.js';
+import { DEFAULTS, CONDITIONS, applyConditions, lagTime, buildTable, makeBall, strike } from './physics.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
-const P = DEFAULTS;
-const TABLE = buildTable(P);
-const { R, L, W } = P;
+let P = applyConditions(DEFAULTS, 'standard');
+let TABLE = buildTable(P);
+const R = P.R;
+let L = P.L, W = P.W;
 const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ settings & score
@@ -13,7 +14,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1 }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random' }, store.get('settings', {}));
+const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
 
 // ------------------------------------------------------------------ renderer & scene
@@ -30,24 +32,6 @@ scene.fog = new THREE.Fog(0x0b0f0d, 4, 11);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 30);
 
 scene.add(new THREE.HemisphereLight(0xfff4e0, 0x1a1410, 0.55));
-for (const x of [L * 0.25, L * 0.75]) {
-  const s = new THREE.SpotLight(0xfff1d6, 7, 4, 0.95, 0.6, 1.2);
-  s.position.set(x, W / 2, 1.05);
-  s.target.position.set(x, W / 2, 0);
-  s.castShadow = true;
-  s.shadow.mapSize.set(1024, 1024);
-  s.shadow.bias = -0.0004;
-  s.shadow.camera.near = 0.5; s.shadow.camera.far = 1.3;
-  scene.add(s, s.target);
-  // lamp shade
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.16, 32, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x0f3d2a, side: THREE.DoubleSide, roughness: 0.6 }));
-  shade.rotation.x = Math.PI / 2; shade.position.set(x, W / 2, 1.12);
-  scene.add(shade);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 8), new THREE.MeshBasicMaterial({ color: 0xfff6e0 }));
-  bulb.position.set(x, W / 2, 1.1); scene.add(bulb);
-}
-
 // floor
 {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x1c1612, roughness: 0.9 }));
@@ -112,71 +96,102 @@ const toPath = (pts) => { const s = new THREE.Path(); pts.forEach((p, i) => (i ?
 
 const BACK = 0.052; // cushion depth behind the nose line
 const RAIL = 0.13; // wood rail width
-const holes = TABLE.pockets.map((p) => p.hole);
 const clothMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: feltTexture('#1d6b46'), roughness: 0.95 });
-{
-  const cloth = new THREE.Mesh(new THREE.ShapeGeometry(toShape(notchedOutline(-BACK, -BACK, L + BACK, W + BACK, holes, false))), clothMat);
-  cloth.receiveShadow = true; scene.add(cloth);
-}
-// Cushions: one prism per rail section, nose line to back line, with the jaws.
-const cushionPolys = [];
-{
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: feltTexture('#1a6342'), roughness: 0.92 });
-  const rails = TABLE.segs.filter((s) => s.kind === 'rail');
-  const jaws = TABLE.segs.filter((s) => s.kind === 'jaw');
-  const eq = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
-  for (const r of rails) {
-    const ja = jaws.find((j) => eq(j.a, r.a)).b, jb = jaws.find((j) => eq(j.a, r.b)).b;
-    // outward normal of this rail
-    const mx = (r.a[0] + r.b[0]) / 2, my = (r.a[1] + r.b[1]) / 2;
-    const horiz = Math.abs(r.a[1] - r.b[1]) < 1e-9;
-    const on = horiz ? [0, my < W / 2 ? -1 : 1] : [mx < L / 2 ? -1 : 1, 0];
-    const back = (p) => horiz ? [p[0], r.a[1] + on[1] * BACK] : [r.a[0] + on[0] * BACK, p[1]];
-    const poly = [ja, r.a, r.b, jb, back(jb), back(ja)];
-    cushionPolys.push(poly);
-    const geo = new THREE.ExtrudeGeometry(toShape(poly), { depth: P.hC + 0.006, bevelEnabled: false });
-    const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+let tableGroup = null, holes = [], cushionPolys = [], builtFor = null;
+function buildTableMeshes() {
+  if (builtFor === `${L}x${W}`) return;
+  builtFor = `${L}x${W}`;
+  if (tableGroup) {
+    scene.remove(tableGroup);
+    tableGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
   }
-}
-// Wood rails: frame with pocket openings.
-{
-  const outer = toShape([[-BACK - RAIL, -BACK - RAIL], [L + BACK + RAIL, -BACK - RAIL], [L + BACK + RAIL, W + BACK + RAIL], [-BACK - RAIL, W + BACK + RAIL]]);
-  const woodHoles = holes.map((h) => ({ c: h.c, r: h.r + 0.006 }));
-  outer.holes.push(toPath(notchedOutline(-BACK, -BACK, L + BACK, W + BACK, woodHoles, true).reverse()));
-  const c = document.createElement('canvas'); c.width = 512; c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = '#4a2a17'; g.fillRect(0, 0, 512, 64);
-  for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(${20 + Math.random() * 40},${10 + Math.random() * 15},0,.35)`; g.beginPath(); const y = Math.random() * 64; g.moveTo(0, y); g.bezierCurveTo(170, y + Math.random() * 8 - 4, 340, y + Math.random() * 8 - 4, 512, y); g.stroke(); }
-  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(0.4, 4); tex.colorSpace = THREE.SRGBColorSpace;
-  const wood = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: P.hC + 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.45, metalness: 0.05 }));
-  wood.castShadow = true; wood.receiveShadow = true; scene.add(wood);
-  // apron / body
-  const body = new THREE.Mesh(new THREE.BoxGeometry(L + 2 * (BACK + RAIL), W + 2 * (BACK + RAIL), 0.2),
-    new THREE.MeshStandardMaterial({ color: 0x2e1a0e, roughness: 0.6 }));
-  body.position.set(L / 2, W / 2, -0.106); scene.add(body);
-  const legGeo = new THREE.BoxGeometry(0.16, 0.16, 0.56);
-  for (const [x, y] of [[0.1, 0.1], [L - 0.1, 0.1], [0.1, W - 0.1], [L - 0.1, W - 0.1], [L / 2, 0.1], [L / 2, W - 0.1]]) {
-    const leg = new THREE.Mesh(legGeo, body.material); leg.position.set(x, y, -0.48); scene.add(leg);
+  tableGroup = new THREE.Group();
+  scene.add(tableGroup);
+  for (const x of [L * 0.25, L * 0.75]) {
+    const s = new THREE.SpotLight(0xfff1d6, 7, 4, 0.95, 0.6, 1.2);
+    s.position.set(x, W / 2, 1.05);
+    s.target.position.set(x, W / 2, 0);
+    s.castShadow = true;
+    s.shadow.mapSize.set(1024, 1024);
+    s.shadow.bias = -0.0004;
+    s.shadow.camera.near = 0.5; s.shadow.camera.far = 1.3;
+    tableGroup.add(s, s.target);
+    // lamp shade
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.16, 32, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x0f3d2a, side: THREE.DoubleSide, roughness: 0.6 }));
+    shade.rotation.x = Math.PI / 2; shade.position.set(x, W / 2, 1.12);
+    tableGroup.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 8), new THREE.MeshBasicMaterial({ color: 0xfff6e0 }));
+    bulb.position.set(x, W / 2, 1.1); tableGroup.add(bulb);
   }
-  // diamonds
-  const dm = new THREE.MeshStandardMaterial({ color: 0xf3ead2, roughness: 0.3, metalness: 0.2 });
-  const dg = new THREE.CircleGeometry(0.007, 4);
-  const zTop = P.hC + 0.016;
-  const yIn = -BACK - RAIL * 0.5, yOut = W + BACK + RAIL * 0.5;
-  for (let i = 1; i < 8; i++) if (i !== 4) for (const y of [yIn, yOut]) { const d = new THREE.Mesh(dg, dm); d.position.set(L * i / 8, y, zTop); scene.add(d); }
-  for (let i = 1; i < 4; i++) for (const x of [-BACK - RAIL * 0.5, L + BACK + RAIL * 0.5]) { const d = new THREE.Mesh(dg, dm); d.position.set(x, W * i / 4, zTop); scene.add(d); }
-}
-// Pocket cups
-{
-  const mat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, side: THREE.DoubleSide });
-  for (const h of holes) {
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r * 0.9, 0.16, 32, 1, true), mat);
-    cup.rotation.x = Math.PI / 2; cup.position.set(h.c[0], h.c[1], -0.08); scene.add(cup);
-    const bottom = new THREE.Mesh(new THREE.CircleGeometry(h.r, 32), mat);
-    bottom.position.set(h.c[0], h.c[1], -0.15); scene.add(bottom);
+
+  holes = TABLE.pockets.map((p) => p.hole);
+  {
+    const cloth = new THREE.Mesh(new THREE.ShapeGeometry(toShape(notchedOutline(-BACK, -BACK, L + BACK, W + BACK, holes, false))), clothMat);
+    cloth.receiveShadow = true; tableGroup.add(cloth);
   }
+  // Cushions: one prism per rail section, nose line to back line, with the jaws.
+  cushionPolys = [];
+  {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: feltTexture('#1a6342'), roughness: 0.92 });
+    const rails = TABLE.segs.filter((s) => s.kind === 'rail');
+    const jaws = TABLE.segs.filter((s) => s.kind === 'jaw');
+    const eq = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
+    for (const r of rails) {
+      const ja = jaws.find((j) => eq(j.a, r.a)).b, jb = jaws.find((j) => eq(j.a, r.b)).b;
+      // outward normal of this rail
+      const mx = (r.a[0] + r.b[0]) / 2, my = (r.a[1] + r.b[1]) / 2;
+      const horiz = Math.abs(r.a[1] - r.b[1]) < 1e-9;
+      const on = horiz ? [0, my < W / 2 ? -1 : 1] : [mx < L / 2 ? -1 : 1, 0];
+      const back = (p) => horiz ? [p[0], r.a[1] + on[1] * BACK] : [r.a[0] + on[0] * BACK, p[1]];
+      const poly = [ja, r.a, r.b, jb, back(jb), back(ja)];
+      cushionPolys.push(poly);
+      const geo = new THREE.ExtrudeGeometry(toShape(poly), { depth: P.hC + 0.006, bevelEnabled: false });
+      const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; tableGroup.add(m);
+    }
+  }
+  // Wood rails: frame with pocket openings.
+  {
+    const outer = toShape([[-BACK - RAIL, -BACK - RAIL], [L + BACK + RAIL, -BACK - RAIL], [L + BACK + RAIL, W + BACK + RAIL], [-BACK - RAIL, W + BACK + RAIL]]);
+    const woodHoles = holes.map((h) => ({ c: h.c, r: h.r + 0.006 }));
+    outer.holes.push(toPath(notchedOutline(-BACK, -BACK, L + BACK, W + BACK, woodHoles, true).reverse()));
+    const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = '#4a2a17'; g.fillRect(0, 0, 512, 64);
+    for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(${20 + Math.random() * 40},${10 + Math.random() * 15},0,.35)`; g.beginPath(); const y = Math.random() * 64; g.moveTo(0, y); g.bezierCurveTo(170, y + Math.random() * 8 - 4, 340, y + Math.random() * 8 - 4, 512, y); g.stroke(); }
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(0.4, 4); tex.colorSpace = THREE.SRGBColorSpace;
+    const wood = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: P.hC + 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.45, metalness: 0.05 }));
+    wood.castShadow = true; wood.receiveShadow = true; tableGroup.add(wood);
+    // apron / body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(L + 2 * (BACK + RAIL), W + 2 * (BACK + RAIL), 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x2e1a0e, roughness: 0.6 }));
+    body.position.set(L / 2, W / 2, -0.106); tableGroup.add(body);
+    const legGeo = new THREE.BoxGeometry(0.16, 0.16, 0.56);
+    for (const [x, y] of [[0.1, 0.1], [L - 0.1, 0.1], [0.1, W - 0.1], [L - 0.1, W - 0.1], [L / 2, 0.1], [L / 2, W - 0.1]]) {
+      const leg = new THREE.Mesh(legGeo, body.material); leg.position.set(x, y, -0.48); tableGroup.add(leg);
+    }
+    // diamonds
+    const dm = new THREE.MeshStandardMaterial({ color: 0xf3ead2, roughness: 0.3, metalness: 0.2 });
+    const dg = new THREE.CircleGeometry(0.007, 4);
+    const zTop = P.hC + 0.016;
+    const yIn = -BACK - RAIL * 0.5, yOut = W + BACK + RAIL * 0.5;
+    for (let i = 1; i < 8; i++) if (i !== 4) for (const y of [yIn, yOut]) { const d = new THREE.Mesh(dg, dm); d.position.set(L * i / 8, y, zTop); tableGroup.add(d); }
+    for (let i = 1; i < 4; i++) for (const x of [-BACK - RAIL * 0.5, L + BACK + RAIL * 0.5]) { const d = new THREE.Mesh(dg, dm); d.position.set(x, W * i / 4, zTop); tableGroup.add(d); }
+  }
+  // Pocket cups
+  {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, side: THREE.DoubleSide });
+    for (const h of holes) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r * 0.9, 0.16, 32, 1, true), mat);
+      cup.rotation.x = Math.PI / 2; cup.position.set(h.c[0], h.c[1], -0.08); tableGroup.add(cup);
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry(h.r, 32), mat);
+      bottom.position.set(h.c[0], h.c[1], -0.15); tableGroup.add(bottom);
+    }
+  }
+
 }
+buildTableMeshes();
 
 // ------------------------------------------------------------------ balls & cue
 const BALLS = [
@@ -344,7 +359,7 @@ function requestShot() {
   const seed = (Math.random() * 2 ** 32) >>> 0;
   return new Promise((res) => {
     pending.set(id, res);
-    worker.postMessage({ id, seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model } });
+    worker.postMessage({ id, seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond() } });
   });
 }
 let nextShot = null; // promise of the following shot
@@ -368,6 +383,14 @@ function placeCue(setup, theta, pull) {
 
 function showShot(s) {
   shot = s;
+  P = applyConditions(DEFAULTS, s.cond);
+  TABLE = buildTable(P);
+  L = P.L; W = P.W;
+  buildTableMeshes();
+  const C = CONDITIONS[s.cond];
+  $('cName').textContent = C.name;
+  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table');
+  $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${C.eC.toFixed(2)} · sliding μ ${C.muS.toFixed(2)} · ball friction ×${C.throwK.toFixed(2)}`;
   shot.num = 1 + Math.floor(Math.random() * 15);
   objBall.material.map = objTextures[shot.num - 1]; objBall.material.needsUpdate = true;
   const { setup, theta } = s;
@@ -410,7 +433,7 @@ async function newShot() {
   $('bet').style.display = 'none'; $('res').style.display = 'none';
   const t0 = performance.now();
   let s = nextShot ? await nextShot : null;
-  if (!s || s.model !== settings.model) s = null;
+  if (!s || s.model !== settings.model || (settings.cond !== 'random' && s.cond !== settings.cond)) s = null;
   while (!s) {
     $('status').style.display = 'block';
     s = await requestShot();
@@ -469,9 +492,10 @@ function finish() {
   if (made !== (shot.theta >= win.lo && shot.theta <= win.hi)) items.push('The cue ball or a cushion changed the outcome after the first contact.');
   items.push(`Make window ${(win.width / DEG).toFixed(2)}° of cue angle, about ${mm(win.width)} mm of ghost-ball position.`);
   const ghostDeg = shot.ghostOffsetDeg;
-  items.push(`Cut ${Math.abs(setup.cut).toFixed(0)}°. Squirt, throw and swerve move the true aim ${Math.abs(ghostDeg).toFixed(2)}° (${mm(ghostDeg * DEG)} mm) ${ghostDeg * (thickIsLo ? 1 : -1) > 0 ? 'thinner' : 'thicker'} than the ghost-ball line.`);
+  items.push(`Cut ${Math.abs(setup.cut).toFixed(0)}°. The window's centre sits ${Math.abs(ghostDeg).toFixed(2)}° (${mm(ghostDeg * DEG)} mm) ${ghostDeg * (thickIsLo ? 1 : -1) > 0 ? 'thinner' : 'thicker'} than the ghost-ball line to the pocket centre (throw, squirt, swerve and the pocket's shape combined).`);
   const ev = shot.outcome.sim.events.find((e) => e.type === 'ball');
   if (ev) items.push(`Throw at contact ${ev.throwDeg.toFixed(1)}° (ball-ball friction μ ${ev.mu.toFixed(3)}${ev.stuck ? ', contact gripped' : ''}).`);
+  items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rails e ${P.eC.toFixed(2)}.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
   if (shot.outcome.obPocket >= 0 && !made) items.push('The object ball dropped in a different pocket.');
   $('rList').innerHTML = items.map((t) => `<li>${t}</li>`).join('');
@@ -545,6 +569,7 @@ bindSel('optDiff', 'difficulty', (v) => v, (v) => v);
 bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
+bindSel('optCond', 'cond', (v) => v, (v) => v);
 $('resetScore').onclick = () => { score = { right: 0, total: 0, streak: 0, best: 0 }; store.set('score', score); renderScore(); };
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT') return;
