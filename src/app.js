@@ -310,6 +310,41 @@ const cue = new THREE.Group();
   scene.add(cue);
 }
 
+// Bridge hand, drawn abstractly: a closed loop around the shaft (the index
+// finger) over a rounded mound (the hand) resting on the cloth. Its distance
+// from the cue ball shows the stroke length, and so the speed: the stroke
+// accelerates at a constant STROKE_A from rest at the end of the backswing,
+// so the tip reaches the ball at V0 after a stroke of V0^2 / (2 STROKE_A).
+const STROKE_A = 6.5;       // m/s^2: a 2.0 m/s cue (hard draw) needs a 31 cm stroke
+const STROKE_MIN = 0.02;    // m: shortest stroke drawn (softest shots)
+const BRIDGE_GAP = 0.03;    // m: tip-to-loop gap at the end of the backswing
+const FOLLOW = 0.17;        // m: follow-through past the contact point
+const bridge = new THREE.Group();
+{
+  const skin = new THREE.MeshStandardMaterial({ color: 0x8a6a55, roughness: 0.85, transparent: true, opacity: 0.6, depthWrite: false });
+  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.0098, 0.0028, 10, 32), skin);
+  loop.name = 'loop'; loop.castShadow = true;
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 16), skin);
+  hand.name = 'hand'; hand.castShadow = true;
+  bridge.add(loop, hand);
+  scene.add(bridge);
+}
+function strokeLength(V0) { return Math.max(STROKE_MIN, V0 * V0 / (2 * STROKE_A)); }
+function placeBridge(setup, theta) {
+  const el = setup.el;
+  const d = new THREE.Vector3(Math.cos(theta) * Math.cos(el), Math.sin(theta) * Math.cos(el), -Math.sin(el));
+  const { tip } = placeCue(setup, theta, strokeLength(setup.V0) + BRIDGE_GAP);
+  const p = tip.clone().addScaledVector(d, -0.008);
+  const loop = bridge.getObjectByName('loop'), hand = bridge.getObjectByName('hand');
+  loop.position.copy(p);
+  loop.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
+  // hand: behind and below the loop, resting on the cloth, top just under the loop
+  const top = Math.max(0.012, p.z - 0.0098);
+  hand.position.set(p.x - d.x * 0.01, p.y - d.y * 0.01, 0);
+  hand.rotation.set(0, 0, theta);
+  hand.scale.set(0.04, 0.03, top);
+}
+
 // ------------------------------------------------------------------ overlays (2D)
 const mapC = $('map'), mapG = mapC.getContext('2d');
 const tipC = $('tip'), tipG = tipC.getContext('2d');
@@ -523,12 +558,15 @@ function showShot(s) {
   objBall.position.set(setup.ob[0], setup.ob[1], R);
   objBall.quaternion.copy(shot.q0[1]);
   objBall.visible = true;
+  placeBridge(setup, theta);
   const { d, Q } = placeCue(setup, theta, 0.012);
   // Eye: above the cue, chin-over-cue stance, ~0.8 m behind the tip.
   const dh = new THREE.Vector3(Math.cos(theta), Math.sin(theta), 0);
-  const back = 0.6; // eye behind the tip: chin-over-cue stance
+  // chin-over-cue stance; the eye stays at least 0.45 m in front of the
+  // bridge hand so the hand is in view on long (hard) strokes
+  const back = Math.max(0.6, (strokeLength(setup.V0) + BRIDGE_GAP) * Math.cos(setup.el) + 0.45);
   const cueZ = Q.z + back * Math.tan(setup.el);
-  const eye = [Q.x - dh.x * back, Q.y - dh.y * back, cueZ + 0.14];
+  const eye = [Q.x - dh.x * back, Q.y - dh.y * back, cueZ + 0.12];
   // pitch: look toward a point along the cue line near the object ball distance
   const dOb = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]);
   const ahead = back + Math.min(dOb, 1.6) * 0.8;
@@ -673,14 +711,31 @@ function tick(now) {
   if (phase === 'play' && play) {
     const el = (now - play.t0) / 1000;
     const { setup, theta } = shot;
-    if (el < play.stroke) {
-      // backswing then stroke
-      const k = el / play.stroke;
-      const pull = k < 0.6 ? 0.012 + 0.13 * Math.sin((k / 0.6) * Math.PI / 2) : 0.142 * (1 - (k - 0.6) / 0.4);
-      placeCue(setup, theta, Math.max(0, pull));
+    const sp = settings.speed;
+    const D = strokeLength(setup.V0), a = setup.V0 * setup.V0 / (2 * D);
+    const tFwd = setup.V0 / a;                 // forward stroke duration
+    const tBack = 0.7, tHold = 0.25;           // backswing and pause, real time
+    const tPre = tBack + tHold + tFwd / sp;
+    play.stroke = tPre;
+    if (el < tBack) {
+      const k = el / tBack;
+      placeCue(setup, theta, 0.012 + (D - 0.012) * (1 - Math.cos(k * Math.PI)) / 2);
+    } else if (el < tBack + tHold) {
+      placeCue(setup, theta, D);
+    } else if (el < tPre) {
+      const t = (el - tBack - tHold) * sp;     // constant acceleration from rest
+      placeCue(setup, theta, D - 0.5 * a * t * t);
     } else {
-      const tSim = (el - play.stroke) * settings.speed;
-      placeCue(setup, theta, -Math.min(0.06, tSim * 2));
+      const tSim = (el - tPre) * sp;
+      // After impact the cue keeps (M - e m)/(M + m) of its speed for a centre
+      // hit (about half), then the stroke decelerates evenly to a stop.
+      const v1 = setup.V0 * (P.M - P.eTip * P.m) / (P.M + P.m);
+      const el0 = setup.el, c = R * Math.sqrt(Math.max(0, 1 - setup.a ** 2 - setup.b ** 2));
+      const zQ = R + setup.b * R * Math.cos(el0);
+      const F = Math.min(FOLLOW, el0 > 0.001 ? c + (zQ - 0.008) / Math.sin(el0) : FOLLOW);
+      const T = 2 * F / Math.max(v1, 0.05);
+      const tt = Math.min(tSim, T);
+      placeCue(setup, theta, -(v1 * tt - v1 * tt * tt / (2 * T)));
       const fr = play.frames;
       let i = Math.min(fr.length - 1, Math.floor(tSim * 120));
       applyFrame(fr[i], tSim);
@@ -732,4 +787,4 @@ drawMap(null);
 requestAnimationFrame(tick);
 if (MODE === 'describe') import('./describe.js').then((m) => m.init({ workerCall, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
-window.__pat = { get shot() { return shot; }, get phase() { return phase; }, bet };
+window.__pat = { get shot() { return shot; }, get phase() { return phase; }, bet, showShot };

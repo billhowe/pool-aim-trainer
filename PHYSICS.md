@@ -211,6 +211,18 @@ Each shot is built in four steps:
 4. Re-run the chosen shot in full, cue ball included. That run decides the
    bet, and it is the run you watch.
 
+### Stroke animation and bridge hand (display only)
+
+The bridge hand shows the stroke length. The stroke accelerates from rest at
+a constant 6.5 m/s² (a display choice, not a measurement), so a cue speed V0
+needs a stroke of V0²/(2·6.5): about 1 cm at 0.33 m/s (the softest shots),
+12 cm at 1.2 m/s and 31 cm at 2.0 m/s (hard draw). Strokes shorter than 2 cm
+are drawn as 2 cm. The loop sits 3 cm behind the tip at the end of the
+backswing. After impact the cue keeps (M − e·m)/(M + m) of its speed, about
+half for a centre hit (Shepard §3 momentum balance), and decelerates evenly
+over a 17 cm follow-through, shortened where the tip would hit the cloth.
+None of this affects the simulated shot, which starts from the impact.
+
 ## 9. Table conditions
 
 Each shot is played on one of five presets (random by default, fixed in
