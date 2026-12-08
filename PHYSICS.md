@@ -1,0 +1,204 @@
+# Physics model
+
+The trainer never decides make/miss with geometry. Every shot, and every probe
+used to find the make window, is a full time-stepped simulation of the cue
+strike, cloth friction, ball-ball collision, cushions and pocket facings. The
+engine is `src/physics.js`; `tests/validate.mjs` checks it against the closed
+forms below.
+
+The backbone is R. Shepard, *Amateur Physics for the Amateur Pool Player*,
+3rd ed. (1997) ([PDF](http://www.sfbilliards.com/Misc/Shepard_apapp.pdf)).
+Shepard derives the cloth, cue-tip and ball-ball relations but leaves several
+quantities open (sliding friction value, side-spin decay, squirt, cushions,
+pockets, speed dependence of ball-ball friction). Those come from published
+measurements, each cited below. Every refinement reduces to Shepard's result in
+the limit he analyses.
+
+Units are SI. Table frame: x along the long rail, y along the short rail, z up.
+
+## 1. Equipment (Shepard §1, WPA specs)
+
+| Quantity | Value | Source |
+|---|---|---|
+| Ball radius R | 28.575 mm (2.25 in diameter) | Shepard §1; WPA |
+| Ball mass m | 0.170 kg (6 oz) | Shepard §1: 5.5–6.0 oz |
+| Moment of inertia I | (2/5) m R² | Shepard §1 |
+| Cue mass M | 0.539 kg (19 oz) | Shepard §3 uses M/m = 3–4 |
+| Playing area | 100 × 50 in (9 ft table) | WPA |
+| Corner mouth / facing angle / shelf | 4.875 in / 142° / 1.5 in | WPA tournament spec (4⅞–5⅛ in, 142°, 1–2¼ in) |
+| Side mouth / facing angle / shelf | 5.375 in / 104° / 0.375 in | WPA (5⅜–5⅝ in, 104°, 0–⅜ in) |
+| Cushion nose height | 0.635 × 2R | WPA (63.5 % of ball diameter) |
+
+## 2. Ball on cloth (Shepard §2)
+
+Contact-point slip velocity: **u = v + ω × (−R ẑ)** = (vx − Rωy, vy + Rωx).
+
+**Sliding** (|u| > 0): friction −μs m g û.
+
+- dv/dt = −μs g û
+- dω/dt = (5 μs g / 2R) (ẑ × û)
+- so |u| falls at (7/2) μs g, and the path is Shepard's parabola.
+
+The step is split exactly at the moment u reaches zero, after which the ball
+is locked into natural roll. For a stun shot this gives Shepard's
+V_NR = (5/7)V₀ + (2/7)Rω₀ (checked: 0.7146 vs 0.7143).
+
+**Rolling**: dv/dt = −μ_eff g v̂ with ω = ẑ × v / R.
+
+**Side spin** ωz is untouched by sliding friction (Shepard), and it decays at
+a constant spinDecel.
+
+| Parameter | Value | Source |
+|---|---|---|
+| μs (sliding, ball–cloth) | 0.20 | Marlow, *The Physics of Pocket Billiards* (1995); the standard value in Alciatore's and pooltool's models |
+| μ_eff (rolling) | 0.0103 | Shepard §2 lag example: 97.75 in in 7.00 s → table speed ≈ 97. Checked: 98.0 in in 7.02 s |
+| Side-spin decay | 10.9 rad/s² | Marlow; pooltool default u_sp = (10/9)(2/5)R |
+
+## 3. Cue-tip impact (Shepard §3, generalised)
+
+The tip contacts the ball at **r** = R(a·right + b·up′ − c·d), with c = √(1 − a² − b²),
+where d is the cue axis (elevated by θe) and a, b are the side and vertical
+offsets as fractions of R. Shepard's elastic impact gives the impulse along the
+cue axis:
+
+  J = (1 + e_tip) V₀ / (1/M + K),  K = 1/m + |r × d|² / I
+
+and v = J d_horizontal / m, ω = r × J d / I. The slate absorbs the vertical
+part of the impulse. For a level cue this is exactly Shepard's
+V_b = 2V₀ / (1 + m/M + (5/2)(b/R)²) and Rω/V_b = (5/2)(b/R) (both checked to
+1e-9), with natural roll at b = 2R/5 (checked).
+
+**Elevation** tilts ω so that it has a component along the direction of
+travel. The cloth-friction law above then produces **swerve** (a curved
+path) with no extra model. Checked: half-tip english at 1.5 m/s and 5° gives
+36 mm of swerve over 1 m, which partly cancels the 42 mm of squirt. That
+partial cancellation is the known squirt/swerve interplay.
+
+**Squirt** (cue-ball deflection from side english) is outside the Amateur
+Physics paper. It uses the shaft end-mass model that Shepard developed in his
+later squirt paper (*Everything You Always Wanted to Know About Cue Ball
+Squirt*, 2001), as written up by Alciatore in
+[TP A-31](https://billiards.colostate.edu/technical_proofs/new/TP_A-31.pdf).
+The model also has an [FAQ page](https://drdavepoolinfo.com/faq/squirt/endmass/):
+
+  tan ψ = (5/2)x√(1−x²) / (1 + m/m_e + (5/2)(1−x²)),  x = a
+
+The shaft end mass is m_e = 7.5 g, which gives 2.4° at half-tip english. The
+published range for ordinary and low-deflection shafts is 1–3°.
+
+e_tip = 1 is Shepard's elastic assumption. It only scales the power read-out,
+not the aim.
+
+Elevation is 2–6° by default. When the cue ball is near a rail behind the
+shot, it is raised until the butt clears the rail, as a player would raise it.
+
+## 4. Ball–ball collision (Shepard §4 + Alciatore TP A-14)
+
+The normal impulse is Jn = ½(1 + e) m vn along the line of centres.
+
+The tangential friction impulse acts against the contact-point slip velocity
+s (a 3-D vector that includes side spin and follow/draw), so its direction is
+Shepard's cos Θ. Its magnitude is
+
+  Jt = min(μ Jn, |s| m / 7)
+
+The first term is Shepard's sliding friction. In the slow, small-slip limit
+it gives Shepard's throw, tan ε = μ cos Θ. The second term is the gearing
+limit: the slip at the contact changes at 7/m per unit impulse
+(1/m + R²/I for each ball), so friction stops once the surfaces stop slipping
+and cannot reverse the slip. Shepard notes this "locking" qualitatively.
+[Alciatore TP A-14](https://billiards.colostate.edu/technical_proofs/new/TP_A-14.pdf)
+writes it as the min(…, 1/7) term. The impulse updates both linear and
+angular velocity, which gives the object ball its collision-induced spin.
+
+Two settings are available (Settings → Ball-ball physics):
+
+| | μ | e |
+|---|---|---|
+| **Shepard + measured** (default) | μ(s) = 0.00995 + 0.108 e^(−1.088 s), where s is the contact slip speed in m/s. This is Alciatore's fit to Marlow's data, also in [pooltool](https://pooltool.readthedocs.io/en/latest/_modules/pooltool/physics/resolve/ball_ball/friction.html) | 0.95 |
+| **Shepard as published** | 0.0556, from Shepard's own frozen-ball test (§1, P1.6) | 1.0 |
+
+The resulting stun-shot throw in degrees (from `tests/validate.mjs`):
+
+| cut → | 5° | 15° | 30° | 45° | 60° |
+|---|---|---|---|---|---|
+| measured, 0.5 m/s | 0.73 | 2.25 | 4.84 | 4.77 | 4.42 |
+| measured, 1.5 m/s | 0.73 | 2.25 | 3.30 | 2.52 | 2.07 |
+| measured, 3.0 m/s | 0.73 | 2.25 | 1.78 | 1.19 | 0.94 |
+| Shepard constant μ | 0.72 | 2.19 | 3.18 | 3.18 | 3.18 |
+
+The measured rows match the shape of Alciatore's published throw curves: a
+peak near a half-ball hit, and less throw on fast shots and thin cuts.
+Shepard's constant μ predicts throw independent of speed, which the
+measurements contradict. That is why the measured model is the default.
+
+The engine also reproduces two textbook results. A rolling half-ball hit
+deflects the cue ball 33.6° (TP A-4 gives 33.7°). A stun cut separates at 90°
+once corrected for e and throw (82.9° vs 83.0° predicted).
+
+## 5. Cushions and pocket facings
+
+These are outside Shepard's scope. They use an impulse model in the style of
+Han (2005), "Dynamics in carom and three cushion billiards", *J. Mech. Sci.
+Tech.* 19(4). The nose touches the ball at height h = 0.635·2R, above the
+centre. The normal impulse is −(1 + e_c) m vn. Friction acts against the slip
+at that contact point, with a stick limit computed from the full 3-D
+effective mass 1/m + |r × t|²/I. Because the contact is above the centre, a
+rail changes the ball's spin, not only its speed. The parameters are
+e_c = 0.85 and μ_c = 0.2, the Han/pooltool defaults.
+
+The pocket facings are straight segments at the WPA facing angle. The jaw
+points are point contacts, so balls rattle and get rejected by the same
+cushion law.
+
+## 6. Pocketing
+
+A ball drops when its centre crosses the slate edge:
+
+- Corner pocket: the WPA shelf depth behind the mouth line, measured along
+  the pocket bisector.
+- Side pocket: the shelf plus 0.4 R. This approximates the time the ball
+  needs to fall below the facing while it overhangs the hole.
+
+The ball counts as made when it drops in the marked pocket, including by a
+bank or a kiss. Dropping in any other pocket is a miss.
+
+## 7. Integration
+
+The simulation uses fixed 0.2 ms steps:
+
+- The cloth phase changes (slide to roll, stop) are split exactly within a
+  step.
+- Ball–ball contacts are rewound to the exact touching time before the
+  impulse is applied, so the contact normal has no penetration error. This
+  matters because the make windows are only a few millimetres wide.
+- Cushion contacts are rewound along the normal.
+- Orientation is integrated as a quaternion for display.
+
+## 8. How shots and the make window are built
+
+Each shot is built in four steps:
+
+1. Pick a random pocket, object-ball spot, cut angle, distance, tip offset
+   (within the 0.5 R miscue limit) and speed.
+2. Sweep the cue direction outward from the ghost-ball line, running the full
+   simulation at each step, until a make is found. Then bisect both edges to
+   about 0.001°. Window probes stop early when the object ball hits a rail,
+   and they ignore the cue ball after first contact.
+3. Place the shot inside the window (a make) or outside it (a miss) by a set
+   number of millimetres of ghost-ball position. Difficulty sets that number:
+   easy 5–16 mm, medium 2.5–9 mm, hard 0.5–4 mm.
+4. Re-run the chosen shot in full, cue ball included. That run decides the
+   bet, and it is the run you watch.
+
+## Known limitations
+
+- Ball–cloth friction during the cue impact is ignored, and so is the ball's
+  hop on an elevated stroke. Alciatore shows both are small below about 20°.
+- Cushion restitution is constant. Measurements (Mathavan 2010) show it
+  falling slowly with speed.
+- Throw uses a single impulse for the whole contact. Alciatore's TP A-14 uses
+  the same simplification.
+- Cloth and ball condition (clean or dirty balls, new or worn cloth) change
+  μ, throw and table speed. The values above describe a typical clean
+  tournament setup.

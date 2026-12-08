@@ -1,0 +1,564 @@
+import * as THREE from '../vendor/three.module.min.js';
+import { DEFAULTS, buildTable, makeBall, strike } from './physics.js';
+
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+const DEG = Math.PI / 180;
+const P = DEFAULTS;
+const TABLE = buildTable(P);
+const { R, L, W } = P;
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ settings & score
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
+};
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1 }, store.get('settings', {}));
+let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
+
+// ------------------------------------------------------------------ renderer & scene
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f0d);
+scene.fog = new THREE.Fog(0x0b0f0d, 4, 11);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 30);
+
+scene.add(new THREE.HemisphereLight(0xfff4e0, 0x1a1410, 0.55));
+for (const x of [L * 0.25, L * 0.75]) {
+  const s = new THREE.SpotLight(0xfff1d6, 7, 4, 0.95, 0.6, 1.2);
+  s.position.set(x, W / 2, 1.05);
+  s.target.position.set(x, W / 2, 0);
+  s.castShadow = true;
+  s.shadow.mapSize.set(1024, 1024);
+  s.shadow.bias = -0.0004;
+  s.shadow.camera.near = 0.5; s.shadow.camera.far = 1.3;
+  scene.add(s, s.target);
+  // lamp shade
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.16, 32, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x0f3d2a, side: THREE.DoubleSide, roughness: 0.6 }));
+  shade.rotation.x = Math.PI / 2; shade.position.set(x, W / 2, 1.12);
+  scene.add(shade);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 8), new THREE.MeshBasicMaterial({ color: 0xfff6e0 }));
+  bulb.position.set(x, W / 2, 1.1); scene.add(bulb);
+}
+
+// floor
+{
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x1c1612, roughness: 0.9 }));
+  floor.position.set(L / 2, W / 2, -0.76); floor.receiveShadow = true; scene.add(floor);
+}
+
+// ------------------------------------------------------------------ table geometry
+function feltTexture(base) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  const img = g.getImageData(0, 0, 256, 256);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 14;
+    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 12);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Outline of a rectangle with circular notches (inward or outward) at the pockets.
+function notchedOutline(x0, y0, x1, y1, holes, outward) {
+  const per = [];
+  const sides = [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+  for (const [ax, ay, bx, by] of sides) {
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 0.002);
+    for (let i = 0; i < n; i++) per.push([ax + (bx - ax) * i / n, ay + (by - ay) * i / n]);
+  }
+  const inside = (p) => holes.findIndex((h) => Math.hypot(p[0] - h.c[0], p[1] - h.c[1]) < h.r);
+  // rotate start to a point outside all holes
+  let s0 = per.findIndex((p) => inside(p) < 0);
+  const seq = per.slice(s0).concat(per.slice(0, s0));
+  const out = [];
+  const inRect = (p) => p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1;
+  for (let i = 0; i < seq.length; i++) {
+    const h = inside(seq[i]);
+    if (h < 0) { out.push(seq[i]); continue; }
+    let j = i; while (j < seq.length && inside(seq[j]) === h) j++;
+    const H = holes[h];
+    const a1 = Math.atan2(seq[i][1] - H.c[1], seq[i][0] - H.c[0]);
+    const pEnd = seq[Math.min(j, seq.length - 1)];
+    let a2 = Math.atan2(pEnd[1] - H.c[1], pEnd[0] - H.c[0]);
+    // choose arc direction: midpoint inside rect for inward notches, outside for outward
+    const tryDir = (dir) => {
+      let d = a2 - a1; if (dir > 0 && d < 0) d += 2 * Math.PI; if (dir < 0 && d > 0) d -= 2 * Math.PI;
+      return d;
+    };
+    let d = tryDir(1);
+    const mid = [H.c[0] + H.r * Math.cos(a1 + d / 2), H.c[1] + H.r * Math.sin(a1 + d / 2)];
+    if (inRect(mid) === !!outward) d = tryDir(-1);
+    const n = 28;
+    for (let k = 0; k <= n; k++) out.push([H.c[0] + H.r * Math.cos(a1 + d * k / n), H.c[1] + H.r * Math.sin(a1 + d * k / n)]);
+    i = j - 1;
+  }
+  return out;
+}
+const toShape = (pts) => { const s = new THREE.Shape(); pts.forEach((p, i) => (i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1]))); s.closePath(); return s; };
+const toPath = (pts) => { const s = new THREE.Path(); pts.forEach((p, i) => (i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1]))); s.closePath(); return s; };
+
+const BACK = 0.052; // cushion depth behind the nose line
+const RAIL = 0.13; // wood rail width
+const holes = TABLE.pockets.map((p) => p.hole);
+const clothMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: feltTexture('#1d6b46'), roughness: 0.95 });
+{
+  const cloth = new THREE.Mesh(new THREE.ShapeGeometry(toShape(notchedOutline(-BACK, -BACK, L + BACK, W + BACK, holes, false))), clothMat);
+  cloth.receiveShadow = true; scene.add(cloth);
+}
+// Cushions: one prism per rail section, nose line to back line, with the jaws.
+const cushionPolys = [];
+{
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: feltTexture('#1a6342'), roughness: 0.92 });
+  const rails = TABLE.segs.filter((s) => s.kind === 'rail');
+  const jaws = TABLE.segs.filter((s) => s.kind === 'jaw');
+  const eq = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
+  for (const r of rails) {
+    const ja = jaws.find((j) => eq(j.a, r.a)).b, jb = jaws.find((j) => eq(j.a, r.b)).b;
+    // outward normal of this rail
+    const mx = (r.a[0] + r.b[0]) / 2, my = (r.a[1] + r.b[1]) / 2;
+    const horiz = Math.abs(r.a[1] - r.b[1]) < 1e-9;
+    const on = horiz ? [0, my < W / 2 ? -1 : 1] : [mx < L / 2 ? -1 : 1, 0];
+    const back = (p) => horiz ? [p[0], r.a[1] + on[1] * BACK] : [r.a[0] + on[0] * BACK, p[1]];
+    const poly = [ja, r.a, r.b, jb, back(jb), back(ja)];
+    cushionPolys.push(poly);
+    const geo = new THREE.ExtrudeGeometry(toShape(poly), { depth: P.hC + 0.006, bevelEnabled: false });
+    const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+  }
+}
+// Wood rails: frame with pocket openings.
+{
+  const outer = toShape([[-BACK - RAIL, -BACK - RAIL], [L + BACK + RAIL, -BACK - RAIL], [L + BACK + RAIL, W + BACK + RAIL], [-BACK - RAIL, W + BACK + RAIL]]);
+  const woodHoles = holes.map((h) => ({ c: h.c, r: h.r + 0.006 }));
+  outer.holes.push(toPath(notchedOutline(-BACK, -BACK, L + BACK, W + BACK, woodHoles, true).reverse()));
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a2a17'; g.fillRect(0, 0, 512, 64);
+  for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(${20 + Math.random() * 40},${10 + Math.random() * 15},0,.35)`; g.beginPath(); const y = Math.random() * 64; g.moveTo(0, y); g.bezierCurveTo(170, y + Math.random() * 8 - 4, 340, y + Math.random() * 8 - 4, 512, y); g.stroke(); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(0.4, 4); tex.colorSpace = THREE.SRGBColorSpace;
+  const wood = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: P.hC + 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.45, metalness: 0.05 }));
+  wood.castShadow = true; wood.receiveShadow = true; scene.add(wood);
+  // apron / body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(L + 2 * (BACK + RAIL), W + 2 * (BACK + RAIL), 0.2),
+    new THREE.MeshStandardMaterial({ color: 0x2e1a0e, roughness: 0.6 }));
+  body.position.set(L / 2, W / 2, -0.106); scene.add(body);
+  const legGeo = new THREE.BoxGeometry(0.16, 0.16, 0.56);
+  for (const [x, y] of [[0.1, 0.1], [L - 0.1, 0.1], [0.1, W - 0.1], [L - 0.1, W - 0.1], [L / 2, 0.1], [L / 2, W - 0.1]]) {
+    const leg = new THREE.Mesh(legGeo, body.material); leg.position.set(x, y, -0.48); scene.add(leg);
+  }
+  // diamonds
+  const dm = new THREE.MeshStandardMaterial({ color: 0xf3ead2, roughness: 0.3, metalness: 0.2 });
+  const dg = new THREE.CircleGeometry(0.007, 4);
+  const zTop = P.hC + 0.016;
+  const yIn = -BACK - RAIL * 0.5, yOut = W + BACK + RAIL * 0.5;
+  for (let i = 1; i < 8; i++) if (i !== 4) for (const y of [yIn, yOut]) { const d = new THREE.Mesh(dg, dm); d.position.set(L * i / 8, y, zTop); scene.add(d); }
+  for (let i = 1; i < 4; i++) for (const x of [-BACK - RAIL * 0.5, L + BACK + RAIL * 0.5]) { const d = new THREE.Mesh(dg, dm); d.position.set(x, W * i / 4, zTop); scene.add(d); }
+}
+// Pocket cups
+{
+  const mat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, side: THREE.DoubleSide });
+  for (const h of holes) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r * 0.9, 0.16, 32, 1, true), mat);
+    cup.rotation.x = Math.PI / 2; cup.position.set(h.c[0], h.c[1], -0.08); scene.add(cup);
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(h.r, 32), mat);
+    bottom.position.set(h.c[0], h.c[1], -0.15); scene.add(bottom);
+  }
+}
+
+// ------------------------------------------------------------------ balls & cue
+const BALLS = [
+  ['#f2c230', 1], ['#1f4fbf', 2], ['#d42a2a', 3], ['#5a2a8a', 4], ['#f07a18', 5], ['#1f7a3a', 6], ['#7a1f1f', 7], ['#151515', 8],
+];
+function ballTexture(color, num, stripe) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = stripe ? '#f4f1e8' : color; g.fillRect(0, 0, 512, 256);
+  if (stripe) { g.fillStyle = color; g.fillRect(0, 70, 512, 116); }
+  if (num != null) {
+    for (const cx of [128, 384]) {
+      g.save(); g.translate(cx, 128); g.scale(0.5, 1);
+      g.fillStyle = '#f4f1e8'; g.beginPath(); g.arc(0, 0, 44, 0, 7); g.fill(); g.restore();
+      g.fillStyle = '#111'; g.font = 'bold 52px Barlow Condensed, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.save(); g.translate(cx, 130); g.scale(0.5, 1); g.fillText(String(num), 0, 0); g.restore();
+    }
+  } else {
+    // cue ball: six small red dots so spin is visible
+    g.fillStyle = '#c0262d';
+    for (const [x, y] of [[0, 128], [128, 128], [256, 128], [384, 128], [64, 20], [320, 236]]) {
+      g.save(); g.translate(x, y); g.scale(0.5, 1); g.beginPath(); g.arc(0, 0, 14, 0, 7); g.fill(); g.restore();
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const sphere = new THREE.SphereGeometry(R, 48, 32);
+sphere.rotateX(Math.PI / 2); // texture poles along z
+const cueBall = new THREE.Mesh(sphere, new THREE.MeshPhysicalMaterial({ map: ballTexture('#fff', null), roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 }));
+const objBall = new THREE.Mesh(sphere, new THREE.MeshPhysicalMaterial({ roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 }));
+for (const b of [cueBall, objBall]) { b.castShadow = true; b.receiveShadow = true; scene.add(b); }
+const objTextures = [];
+for (let n = 1; n <= 15; n++) { const [col] = BALLS[(n - 1) % 8]; objTextures.push(ballTexture(col, n, n > 8)); }
+
+// Cue stick, built along +y then oriented. Tip at local origin.
+const cue = new THREE.Group();
+{
+  const parts = [
+    [0.0065, 0.0065, 0.011, 0x2a6fd6], // chalked tip
+    [0.0065, 0.0066, 0.022, 0xf2efe6], // ferrule
+    [0.0066, 0.0105, 0.68, 0xe9cf9e], // maple shaft
+    [0.0105, 0.0110, 0.02, 0xd9d2c2], // joint
+    [0.0110, 0.0140, 0.5, 0x3a1d10], // forearm
+    [0.0140, 0.0150, 0.25, 0x111111], // wrap
+  ];
+  let y = 0;
+  for (const [r0, r1, h, col] of parts) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 24), new THREE.MeshStandardMaterial({ color: col, roughness: col === 0xe9cf9e ? 0.35 : 0.5 }));
+    m.position.y = -(y + h / 2); // extends toward -y (back), tip at 0
+    m.castShadow = true; cue.add(m); y += h;
+  }
+  scene.add(cue);
+}
+
+// ------------------------------------------------------------------ overlays (2D)
+const mapC = $('map'), mapG = mapC.getContext('2d');
+const tipC = $('tip'), tipG = tipC.getContext('2d');
+
+function drawTip(a, b) {
+  const g = tipG, S = tipC.width, c = S / 2, r = S * 0.44;
+  g.clearRect(0, 0, S, S);
+  const grd = g.createRadialGradient(c - r * 0.3, c - r * 0.35, r * 0.1, c, c, r);
+  grd.addColorStop(0, '#ffffff'); grd.addColorStop(1, '#c9c6bc');
+  g.fillStyle = grd; g.beginPath(); g.arc(c, c, r, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(c - r, c); g.lineTo(c + r, c); g.moveTo(c, c - r); g.lineTo(c, c + r); g.stroke();
+  g.setLineDash([6, 6]); g.beginPath(); g.arc(c, c, r * 0.5, 0, 7); g.stroke(); g.setLineDash([]);
+  const tipR = (0.0065 / R) * r;
+  g.fillStyle = 'rgba(42,111,214,.92)'; g.beginPath(); g.arc(c + a * r, c - b * r, tipR, 0, 7); g.fill();
+  g.strokeStyle = '#0b2f66'; g.lineWidth = 2; g.stroke();
+}
+
+let mapRot = 0; // multiples of 90 deg, chosen so the shot points up the map
+function drawMap(shot, trails) {
+  const portrait = mapRot % 2 === 1;
+  const pad = 0.17;
+  const TW = L + 2 * pad, TH = W + 2 * pad;
+  const cw = mapC.width;
+  const ch = Math.round(cw * (portrait ? TW / TH : TH / TW));
+  if (mapC.height !== ch) mapC.height = ch;
+  mapC.style.width = portrait ? '56%' : '100%';
+  mapC.style.margin = '0 auto';
+  const g = mapG;
+  const s = cw / (portrait ? TH : TW);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+  // table -> canvas: rotate by mapRot*90 around centre, y up
+  g.translate(cw / 2, ch / 2); g.rotate(mapRot * Math.PI / 2); g.scale(s, -s); g.translate(-L / 2, -W / 2);
+  g.fillStyle = '#4a2a17'; g.fillRect(-pad, -pad, L + 2 * pad, W + 2 * pad);
+  g.fillStyle = '#1d6b46'; g.fillRect(-BACK, -BACK, L + 2 * BACK, W + 2 * BACK);
+  g.fillStyle = '#165638';
+  for (const poly of cushionPolys) { g.beginPath(); poly.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.fill(); }
+  TABLE.pockets.forEach((pk, i) => {
+    g.fillStyle = '#050505'; g.beginPath(); g.arc(pk.hole.c[0], pk.hole.c[1], pk.hole.r * 0.8, 0, 7); g.fill();
+    if (shot && i === shot.setup.pocket) {
+      g.strokeStyle = '#4fb3ff'; g.lineWidth = 0.022; g.beginPath(); g.arc(pk.hole.c[0], pk.hole.c[1], pk.hole.r * 1.25, 0, 7); g.stroke();
+      g.fillStyle = 'rgba(79,179,255,.35)'; g.beginPath(); g.arc(pk.hole.c[0], pk.hole.c[1], pk.hole.r * 1.25, 0, 7); g.fill();
+    }
+  });
+  if (!shot) return;
+  if (trails) {
+    g.lineWidth = 0.008; g.lineJoin = 'round';
+    const draw = (k, col) => {
+      g.strokeStyle = col; g.beginPath();
+      trails.forEach((f, i) => { const p = f.b[k].p; i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
+      g.stroke();
+    };
+    draw(0, 'rgba(255,255,255,.75)');
+    draw(1, BALLS[(shot.num - 1) % 8][0]);
+  }
+  const ballAt = (p, col) => { g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], R * 1.25, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 0.004; g.stroke(); };
+  ballAt(shot.setup.ob, BALLS[(shot.num - 1) % 8][0]);
+  ballAt(shot.setup.cb, '#f6f4ee');
+}
+
+function powerWord(v) { return v < 1.5 ? 'Soft' : v < 2.5 ? 'Medium' : v < 3.5 ? 'Firm' : 'Hard'; }
+
+// ------------------------------------------------------------------ camera rig
+let rig = null; // { eye, fwd, baseYaw, basePitch }
+let look = { yaw: 0, pitch: 0 };
+function setCamera() {
+  if (!rig) return;
+  const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  const hf = 72 * DEG;
+  camera.fov = Math.min(88, Math.max(42, 2 * Math.atan(Math.tan(hf / 2) / aspect) / DEG));
+  camera.aspect = aspect; camera.updateProjectionMatrix();
+  camera.position.set(...rig.eye);
+  const yaw = rig.yaw + look.yaw, pitch = rig.pitch + look.pitch;
+  const d = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch)];
+  camera.lookAt(rig.eye[0] + d[0], rig.eye[1] + d[1], rig.eye[2] + d[2]);
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  setCamera();
+}
+window.addEventListener('resize', resize);
+
+// drag to look
+{
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const k = (camera.fov * DEG) / canvas.clientHeight;
+    look.yaw = Math.max(-1.2, Math.min(1.2, drag.yaw + (e.clientX - drag.x) * k));
+    look.pitch = Math.max(-0.6, Math.min(0.5, drag.pitch + (e.clientY - drag.y) * k));
+    setCamera();
+  });
+  const end = () => { drag = null; canvas.style.cursor = 'grab'; };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('dblclick', () => { look = { yaw: 0, pitch: 0 }; setCamera(); });
+}
+
+// ------------------------------------------------------------------ shot lifecycle
+let worker = null;
+let pending = new Map();
+let reqId = 0;
+function requestShot() {
+  if (!worker) {
+    worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
+  }
+  const id = ++reqId;
+  const seed = (Math.random() * 2 ** 32) >>> 0;
+  return new Promise((res) => {
+    pending.set(id, res);
+    worker.postMessage({ id, seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model } });
+  });
+}
+let nextShot = null; // promise of the following shot
+let shot = null;
+let phase = 'idle'; // aim | play | done
+let play = null;
+
+function placeCue(setup, theta, pull) {
+  const el = setup.el;
+  const d = new THREE.Vector3(Math.cos(theta) * Math.cos(el), Math.sin(theta) * Math.cos(el), -Math.sin(el));
+  const right = new THREE.Vector3(Math.sin(theta), -Math.cos(theta), 0);
+  const up = new THREE.Vector3(Math.cos(theta) * Math.sin(el), Math.sin(theta) * Math.sin(el), Math.cos(el));
+  const C = new THREE.Vector3(setup.cb[0], setup.cb[1], R);
+  const Q = C.clone().addScaledVector(right, setup.a * R).addScaledVector(up, setup.b * R);
+  const c = R * Math.sqrt(Math.max(0, 1 - setup.a ** 2 - setup.b ** 2));
+  const tip = Q.clone().addScaledVector(d, -(c + pull));
+  cue.position.copy(tip);
+  cue.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+  return { d, Q, tip };
+}
+
+function showShot(s) {
+  shot = s;
+  shot.num = 1 + Math.floor(Math.random() * 15);
+  objBall.material.map = objTextures[shot.num - 1]; objBall.material.needsUpdate = true;
+  const { setup, theta } = s;
+  cueBall.position.set(setup.cb[0], setup.cb[1], R); cueBall.quaternion.identity(); cueBall.visible = true;
+  objBall.position.set(setup.ob[0], setup.ob[1], R);
+  objBall.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * 6.28).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (Math.random() - 0.5) * 0.6));
+  objBall.visible = true;
+  const { d, Q } = placeCue(setup, theta, 0.012);
+  // Eye: above the cue, chin-over-cue stance, ~0.8 m behind the tip.
+  const dh = new THREE.Vector3(Math.cos(theta), Math.sin(theta), 0);
+  const back = 0.8;
+  const cueZ = Q.z + back * Math.tan(setup.el);
+  const eye = [Q.x - dh.x * back, Q.y - dh.y * back, cueZ + 0.17];
+  // pitch: look toward a point along the cue line near the object ball distance
+  const dOb = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]);
+  const ahead = back + Math.min(dOb, 1.6) * 0.8;
+  const pitch = -Math.atan2(eye[2] - R, ahead) - 2 * DEG;
+  rig = { eye, yaw: theta, pitch };
+  look = { yaw: 0, pitch: 0 };
+  setCamera();
+  void d;
+  // HUD
+  drawTip(setup.a, setup.b);
+  const probe = makeBall(0, 0, 0);
+  const info = strike(probe, { theta: 0, a: setup.a, b: setup.b, V0: setup.V0, el: setup.el }, P);
+  shot.cbSpeed = info.speed;
+  $('pwFill').style.height = `${Math.min(100, (info.speed / 5.2) * 100)}%`;
+  $('pwWord').textContent = powerWord(info.speed);
+  $('pwNum').textContent = `${info.speed.toFixed(1)} m/s · cue up ${(setup.el / DEG).toFixed(0)}°`;
+  // map orientation: rotate so the shot direction is closest to "up"
+  const ang = ((theta / DEG) % 360 + 360) % 360; // 0 = +x
+  mapRot = Math.round(((ang - 90) + 360) % 360 / 90) % 4;
+  drawMap(shot, null);
+  phase = 'aim';
+  $('bet').style.display = 'flex'; $('res').style.display = 'none'; $('status').style.display = 'none';
+}
+
+async function newShot() {
+  phase = 'loading';
+  $('bet').style.display = 'none'; $('res').style.display = 'none';
+  const t0 = performance.now();
+  let s = nextShot ? await nextShot : null;
+  if (!s || s.model !== settings.model) s = null;
+  while (!s) {
+    $('status').style.display = 'block';
+    s = await requestShot();
+  }
+  if (performance.now() - t0 > 150) $('status').style.display = 'none';
+  showShot(s);
+  nextShot = requestShot();
+}
+
+function bet(callIn) {
+  if (phase !== 'aim') return;
+  shot.call = callIn;
+  $('bet').style.display = 'none';
+  startPlayback();
+}
+
+function startPlayback() {
+  phase = 'play';
+  play = { t0: performance.now(), stroke: 0.55, frames: shot.outcome.sim.frames, drop: [null, null] };
+  look = { yaw: look.yaw, pitch: look.pitch };
+}
+
+function finish() {
+  phase = 'done';
+  if (shot.scored == null) {
+    const made = shot.outcome.made;
+    const right = shot.call === made;
+    score.total++; if (right) { score.right++; score.streak++; score.best = Math.max(score.best, score.streak); } else score.streak = 0;
+    store.set('score', score);
+    shot.scored = right;
+  }
+  renderScore();
+  drawMap(shot, shot.outcome.sim.frames);
+  const made = shot.outcome.made;
+  $('rVerdict').textContent = made ? 'In' : 'Missed';
+  $('rVerdict').style.color = made ? 'var(--in)' : 'var(--out)';
+  $('rCall').textContent = shot.scored ? `You called it` : `You called ${shot.call ? 'in' : 'miss'}`;
+  $('rCall').style.color = shot.scored ? 'var(--in)' : 'var(--out)';
+  const { win, setup } = shot;
+  const dGhost = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]) - 2 * R;
+  const mm = (rad) => { const v = Math.abs(rad * dGhost * 1000); return v < 10 ? v.toFixed(1) : v.toFixed(0); };
+  const items = [];
+  const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
+  // "thick" side = towards the object ball centre
+  const thickIsLo = Math.abs(win.lo - thC) < Math.abs(win.hi - thC);
+  if (shot.theta < win.lo || shot.theta > win.hi) {
+    const off = shot.theta < win.lo ? win.lo - shot.theta : shot.theta - win.hi;
+    const side = (shot.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
+    items.push(`Aim was ${(off / DEG).toFixed(2)}° too ${side} (${mm(off)} mm at the object ball).`);
+  } else {
+    const toLo = shot.theta - win.lo, toHi = win.hi - shot.theta;
+    const near = toLo < toHi ? 'lo' : 'hi';
+    const side = (near === 'lo') === thickIsLo ? 'thick' : 'thin';
+    items.push(`Aim was inside the window, ${(Math.min(toLo, toHi) / DEG).toFixed(2)}° (${mm(Math.min(toLo, toHi))} mm) from the ${side} edge.`);
+  }
+  if (made !== (shot.theta >= win.lo && shot.theta <= win.hi)) items.push('The cue ball or a cushion changed the outcome after the first contact.');
+  items.push(`Make window ${(win.width / DEG).toFixed(2)}° of cue angle, about ${mm(win.width)} mm of ghost-ball position.`);
+  const ghostDeg = shot.ghostOffsetDeg;
+  items.push(`Cut ${Math.abs(setup.cut).toFixed(0)}°. Squirt, throw and swerve move the true aim ${Math.abs(ghostDeg).toFixed(2)}° (${mm(ghostDeg * DEG)} mm) ${ghostDeg * (thickIsLo ? 1 : -1) > 0 ? 'thinner' : 'thicker'} than the ghost-ball line.`);
+  const ev = shot.outcome.sim.events.find((e) => e.type === 'ball');
+  if (ev) items.push(`Throw at contact ${ev.throwDeg.toFixed(1)}° (ball-ball friction μ ${ev.mu.toFixed(3)}${ev.stuck ? ', contact gripped' : ''}).`);
+  if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
+  if (shot.outcome.obPocket >= 0 && !made) items.push('The object ball dropped in a different pocket.');
+  $('rList').innerHTML = items.map((t) => `<li>${t}</li>`).join('');
+  $('res').style.display = 'block';
+  $('bNext').focus({ preventScroll: true });
+}
+
+function renderScore() {
+  $('sScore').textContent = `${score.right}/${score.total}`;
+  $('sPct').textContent = score.total ? `${Math.round((100 * score.right) / score.total)}%` : '–';
+  $('sStreak').textContent = `${score.streak}`;
+  $('sStreak').title = `Best ${score.best}`;
+}
+
+// ------------------------------------------------------------------ animation
+const qTmp = new THREE.Quaternion();
+function applyFrame(f, tSim) {
+  [cueBall, objBall].forEach((m, k) => {
+    const b = f.b[k];
+    if (b.s === 'pocketed' && b.pk >= 0) {
+      if (play.drop[k] == null) play.drop[k] = tSim;
+      const dt = tSim - play.drop[k];
+      m.position.set(b.p[0], b.p[1], R - 0.5 * 9.81 * dt * dt);
+      if (m.position.z < -0.12) m.visible = false;
+    } else {
+      m.position.set(b.p[0], b.p[1], R);
+    }
+    qTmp.set(b.q[1], b.q[2], b.q[3], b.q[0]);
+    m.quaternion.copy(qTmp);
+  });
+}
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (phase === 'play' && play) {
+    const el = (now - play.t0) / 1000;
+    const { setup, theta } = shot;
+    if (el < play.stroke) {
+      // backswing then stroke
+      const k = el / play.stroke;
+      const pull = k < 0.6 ? 0.012 + 0.13 * Math.sin((k / 0.6) * Math.PI / 2) : 0.142 * (1 - (k - 0.6) / 0.4);
+      placeCue(setup, theta, Math.max(0, pull));
+    } else {
+      const tSim = (el - play.stroke) * settings.speed;
+      placeCue(setup, theta, -Math.min(0.06, tSim * 2));
+      const fr = play.frames;
+      let i = Math.min(fr.length - 1, Math.floor(tSim * 120));
+      applyFrame(fr[i], tSim);
+      if (i >= fr.length - 1 && tSim > fr[fr.length - 1].t + 0.3) { play = null; finish(); }
+    }
+  }
+  renderer.render(scene, camera);
+}
+
+// ------------------------------------------------------------------ controls
+$('bIn').onclick = () => bet(true);
+$('bOut').onclick = () => bet(false);
+$('bNext').onclick = () => newShot();
+$('bReplay').onclick = () => { if (phase !== 'done') return; showShotState(); startPlayback(); $('res').style.display = 'none'; };
+function showShotState() {
+  const { setup } = shot;
+  cueBall.position.set(setup.cb[0], setup.cb[1], R); cueBall.visible = true; cueBall.quaternion.identity();
+  objBall.position.set(setup.ob[0], setup.ob[1], R); objBall.visible = true;
+}
+$('gear').onclick = () => { const s = $('settings'); s.style.display = s.style.display === 'block' ? 'none' : 'block'; };
+const bindSel = (id, key, parse, fmt) => {
+  const el = $(id); el.value = fmt(settings[key]);
+  el.onchange = () => { settings[key] = parse(el.value); store.set('settings', settings); nextShot = null; };
+};
+bindSel('optDiff', 'difficulty', (v) => v, (v) => v);
+bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
+bindSel('optModel', 'model', (v) => v, (v) => v);
+bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
+$('resetScore').onclick = () => { score = { right: 0, total: 0, streak: 0, best: 0 }; store.set('score', score); renderScore(); };
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (phase === 'aim' && (k === 'arrowright' || k === 'y')) bet(true);
+  else if (phase === 'aim' && (k === 'arrowleft' || k === 'n')) bet(false);
+  else if (phase === 'done' && (k === ' ' || k === 'enter')) { e.preventDefault(); newShot(); }
+  else if (k === 'r') { look = { yaw: 0, pitch: 0 }; setCamera(); }
+  else if (k === 'escape') $('settings').style.display = 'none';
+});
+
+renderScore();
+resize();
+drawMap(null);
+requestAnimationFrame(tick);
+newShot();
+window.__pat = { get shot() { return shot; }, get phase() { return phase; }, bet };

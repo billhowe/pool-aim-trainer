@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pool aim trainer</title>
+<meta name="claude:search" content="A 3D pocket billiards aim trainer. You see a shot from the shooter's eye down the cue, with the cue tip position and power shown in small insets and the target pocket on a top-down map, then call whether the object ball will drop. The shot then plays out under a physics simulation of throw, squirt, cloth friction and cushions, and your calls are scored.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/*
+VOICE: a quiet pool room at night; the table is the whole show, the HUD is a scorekeeper's chalkboard.
+IDEA: the shooter's stance, chin over the cue, with the chalk cube and scoreboard at the edge of vision.
+PICTURE: the full-bleed 3D table seen down the shaft; insets for tip contact, power and the overhead map.
+COLOUR and TYPE: felt green and walnut in the scene; HUD in deep felt-black glass, cream text, chalk blue accent. Barlow Condensed for labels and figures, Barlow for text.
+LAYOUT: scene fills the screen; insets stacked top-right; the call buttons bottom-centre; on phones the insets shrink to a top strip.
+*/
+:root{--glass:rgba(10,22,17,.80);--ink:#f2efe6;--mute:#b9c2b9;--chalk:#4fb3ff;--in:#58d68d;--out:#ff6b5b;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0f0d;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.hud{position:fixed;z-index:2}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.lab{font:600 13px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.02em;color:var(--mute)}
+#side{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;flex-direction:column;gap:10px;width:268px}
+#mapCard{padding:10px}
+#map{display:block;width:100%;height:auto}
+#tipCard{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:10px;align-items:stretch}
+#tip{width:112px;height:112px;display:block}
+.pw{display:flex;flex-direction:column;gap:6px}
+.meter{position:relative;flex:1;min-height:60px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
+.meter i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#2f8f5b,#e8c547 60%,#ff6b5b);transition:height .3s}
+.big{font:700 22px/1 'Barlow Condensed',sans-serif}
+.sm{font-size:13px;color:var(--mute)}
+#top{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));padding:10px 14px;display:flex;gap:18px;align-items:center}
+#top h1{margin:0;font:700 20px/1 'Barlow Condensed',sans-serif;letter-spacing:.01em}
+.stat b{display:block;font:700 22px/1 'Barlow Condensed',sans-serif}
+.stat span{font:600 12px/1 'Barlow Condensed',sans-serif;color:var(--mute)}
+button,select{font:600 16px/1 'Barlow Condensed',sans-serif;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
+button:hover{background:rgba(255,255,255,.16)}
+#gear{min-width:44px;padding:0;font-size:20px}
+#bet{left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:12px;padding:10px;align-items:center}
+#bet .q{font:600 18px/1.1 'Barlow Condensed',sans-serif;padding:0 6px;white-space:nowrap}
+#bet button{min-width:120px;font-size:20px;min-height:52px}
+#bIn{background:rgba(88,214,141,.18);border-color:rgba(88,214,141,.6)}
+#bOut{background:rgba(255,107,91,.16);border-color:rgba(255,107,91,.6)}
+#res{left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));width:min(560px,calc(100vw - 24px));padding:14px 16px;display:none}
+#res .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#res .verdict{font:700 30px/1 'Barlow Condensed',sans-serif}
+#res .call{font:600 18px/1 'Barlow Condensed',sans-serif}
+#res ul{margin:8px 0 10px;padding-left:18px;font-size:15px;color:#dfe6df}
+#res li{margin:2px 0}
+#res .row{display:flex;gap:10px;flex-wrap:wrap}
+#res .row button:first-child{background:var(--chalk);color:#06131f;border-color:var(--chalk)}
+#status{left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;display:none;font:600 18px 'Barlow Condensed',sans-serif}
+#settings{top:70px;left:max(12px,env(safe-area-inset-left));padding:14px;display:none;width:300px}
+#settings label{display:grid;gap:4px;margin-bottom:12px}
+#settings select{width:100%;font-family:Barlow,sans-serif;font-size:16px;background:#14231c}
+#settings p{margin:0 0 10px;font-size:13px;color:var(--mute)}
+#settings a{color:var(--chalk)}
+.keys{font-size:12px;color:var(--mute);margin-top:6px}
+#look{display:none}
+@media (max-width:760px), (max-height:520px){
+  #side{width:auto;flex-direction:row;left:auto;gap:6px}
+  #mapCard{width:150px;padding:6px}
+  #tipCard{padding:6px;gap:6px}
+  #tip{width:72px;height:72px}
+  .pw .big{font-size:16px}
+  #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
+  #top h1{display:none}
+  #bet button{min-width:96px}
+  #bet .q{display:none}
+}
+@media (prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Shooter's view down the cue"></canvas>
+
+<div id="top" class="hud card">
+  <h1>Aim trainer</h1>
+  <div class="stat"><b id="sScore">0/0</b><span>calls right</span></div>
+  <div class="stat"><b id="sPct">–</b><span>accuracy</span></div>
+  <div class="stat"><b id="sStreak">0</b><span>streak</span></div>
+  <button id="gear" aria-label="Settings" title="Settings">⚙</button>
+</div>
+
+<div id="settings" class="hud card" role="dialog" aria-label="Settings">
+  <label><span class="lab">Difficulty (how close shots sit to the pocket's edge)</span>
+    <select id="optDiff"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label>
+  <label><span class="lab">Side spin</span>
+    <select id="optEng"><option value="on" selected>Random english (squirt, throw, swerve)</option><option value="off">Centre-line only (follow / draw)</option></select></label>
+  <label><span class="lab">Ball-ball physics</span>
+    <select id="optModel"><option value="measured" selected>Shepard + measured friction (Alciatore/Marlow)</option><option value="shepard">Shepard as published (constant μ, elastic)</option></select></label>
+  <label><span class="lab">Replay speed</span>
+    <select id="optSpeed"><option value="1" selected>Real time</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select></label>
+  <p>Drag the view to look around; the aim does not move. Double-click or press R to recentre.</p>
+  <p>Physics notes and sources: <a href="https://github.com/billhowe/pool-aim-trainer/blob/main/PHYSICS.md">PHYSICS.md</a></p>
+  <button id="resetScore">Reset score</button>
+</div>
+
+<div id="side" class="hud">
+  <div id="mapCard" class="card"><canvas id="map" width="496" height="276" aria-label="Overhead map with the target pocket highlighted"></canvas></div>
+  <div id="tipCard" class="card">
+    <canvas id="tip" width="224" height="224" aria-label="Cue tip contact on the cue ball"></canvas>
+    <div class="pw">
+      <span class="lab">Power</span>
+      <div class="meter"><i id="pwFill" style="height:0"></i></div>
+      <span class="big" id="pwWord">–</span>
+      <span class="sm" id="pwNum"></span>
+    </div>
+  </div>
+</div>
+
+<div id="bet" class="hud card">
+  <span class="q">Does it go in the marked pocket?</span>
+  <button id="bIn">It goes</button>
+  <button id="bOut">It misses</button>
+</div>
+
+<div id="res" class="hud card" aria-live="polite">
+  <div class="head"><span class="verdict" id="rVerdict"></span><span class="call" id="rCall"></span></div>
+  <ul id="rList"></ul>
+  <div class="row"><button id="bNext">Next shot</button><button id="bReplay">Replay</button></div>
+  <div class="keys">Keys: → or Y = it goes, ← or N = it misses, Space = next, R = recentre view</div>
+</div>
+
+<div id="status" class="hud card">Setting up a shot…</div>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
