@@ -15,7 +15,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, callSide: false }, store.get('settings', {}));
 const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
 
@@ -609,9 +609,27 @@ async function newShot() {
   nextShot = requestShot();
 }
 
-function bet(callIn) {
+// What actually happened, in the terms of the call. A miss is "thick" or
+// "thin" by which side of the make window the cue was aimed: thick is the
+// edge nearer the object ball's centre. A miss from inside the window (the
+// cue ball or a cushion interfered after contact) has no side, so either
+// side call counts as right.
+function truth(s) {
+  if (s.outcome.made) return 'in';
+  const { win, setup } = s;
+  if (!win || (s.theta >= win.lo && s.theta <= win.hi)) return 'miss';
+  const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
+  const thickIsLo = Math.abs(win.lo - thC) < Math.abs(win.hi - thC);
+  return (s.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
+}
+function callRight(call, t) {
+  if (call === 'in' || t === 'in') return call === t;
+  return call === 'miss' || t === 'miss' || call === t;
+}
+function bet(call) {
   if (phase !== 'aim') return;
-  shot.call = callIn;
+  if (call === true) call = 'in'; else if (call === false) call = 'miss';
+  shot.call = call;
   $('bet').style.display = 'none';
   startPlayback();
 }
@@ -626,8 +644,7 @@ function startPlayback() {
 function finish() {
   phase = 'done';
   if (MODE !== 'describe' && shot.scored == null) {
-    const made = shot.outcome.made;
-    const right = shot.call === made;
+    const right = callRight(shot.call, truth(shot));
     score.total++; if (right) { score.right++; score.streak++; score.best = Math.max(score.best, score.streak); } else score.streak = 0;
     store.set('score', score);
     shot.scored = right;
@@ -635,9 +652,10 @@ function finish() {
   renderScore();
   drawMap(shot, shot.outcome.sim.frames);
   const made = shot.outcome.made;
-  $('rVerdict').textContent = made ? 'In' : 'Missed';
+  const tr = truth(shot);
+  $('rVerdict').textContent = made ? 'In' : tr === 'thick' ? 'Missed thick' : tr === 'thin' ? 'Missed thin' : 'Missed';
   $('rVerdict').style.color = made ? 'var(--in)' : 'var(--out)';
-  $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${shot.call ? 'in' : 'miss'}`;
+  $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${{ in: 'in', miss: 'miss', thick: 'too thick', thin: 'too thin' }[shot.call]}`;
   $('rCall').style.color = shot.scored ? 'var(--in)' : 'var(--out)';
   const { win, setup } = shot;
   const dGhost = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]) - 2 * R;
@@ -766,6 +784,19 @@ bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
+bindSel('optCall', 'callSide', (v) => v === 'side', (v) => (v ? 'side' : 'inout'));
+$('optCall').addEventListener('change', setBetButtons);
+function setBetButtons() {
+  const side = settings.callSide;
+  $('bThin').style.display = $('bThick').style.display = side ? '' : 'none';
+  $('bOut').style.display = side ? 'none' : '';
+  $('keysLine').textContent = side
+    ? 'Keys: 1 = too thin, 2 or Y = it goes, 3 = too thick, Space = next, R = recentre view'
+    : 'Keys: → or Y = it goes, ← or N = it misses, Space = next, R = recentre view';
+}
+setBetButtons();
+$('bThin').onclick = () => bet('thin');
+$('bThick').onclick = () => bet('thick');
 for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
   $(id).onclick = () => { settings[key] = !settings[key]; store.set('settings', settings); updatePaths(); };
 }
@@ -774,8 +805,10 @@ window.addEventListener('keydown', (e) => {
   if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName)) return;
   if (MODE === 'describe' && e.key.toLowerCase() !== 'r' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
-  if (phase === 'aim' && (k === 'arrowright' || k === 'y')) bet(true);
-  else if (phase === 'aim' && (k === 'arrowleft' || k === 'n')) bet(false);
+  if (phase === 'aim' && (k === 'arrowright' || k === 'y' || (settings.callSide && k === '2'))) bet(true);
+  else if (phase === 'aim' && !settings.callSide && (k === 'arrowleft' || k === 'n')) bet(false);
+  else if (phase === 'aim' && settings.callSide && k === '1') bet('thin');
+  else if (phase === 'aim' && settings.callSide && k === '3') bet('thick');
   else if (phase === 'done' && (k === ' ' || k === 'enter')) { e.preventDefault(); newShot(); }
   else if (k === 'r') { look = { yaw: 0, pitch: 0 }; setCamera(); }
   else if (k === 'escape') $('settings').style.display = 'none';
