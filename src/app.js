@@ -459,9 +459,13 @@ function showShot(s) {
   setCloth(cloth.c, { slow: 'dusty', dirty: 'dusty', bar: 'napped' }[s.cond] || 'clean');
   setBalls(shot.num, s.cond === 'dirty' || s.cond === 'bar');
   const { setup, theta } = s;
-  cueBall.position.set(setup.cb[0], setup.cb[1], R); cueBall.quaternion.identity(); cueBall.visible = true;
+  // Random resting orientations; the simulation's rotation is applied on top
+  // of these during playback so the balls never jump at the stroke.
+  const randQ = () => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), Math.random() * 6.28);
+  shot.q0 = [randQ(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * 6.28).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (Math.random() - 0.5) * 0.6))];
+  cueBall.position.set(setup.cb[0], setup.cb[1], R); cueBall.quaternion.copy(shot.q0[0]); cueBall.visible = true;
   objBall.position.set(setup.ob[0], setup.ob[1], R);
-  objBall.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * 6.28).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (Math.random() - 0.5) * 0.6));
+  objBall.quaternion.copy(shot.q0[1]);
   objBall.visible = true;
   const { d, Q } = placeCue(setup, theta, 0.012);
   // Eye: above the cue, chin-over-cue stance, ~0.8 m behind the tip.
@@ -594,7 +598,7 @@ function applyFrame(f, tSim) {
       m.position.set(b.p[0], b.p[1], R);
     }
     qTmp.set(b.q[1], b.q[2], b.q[3], b.q[0]);
-    m.quaternion.copy(qTmp);
+    m.quaternion.copy(qTmp).multiply(shot.q0[k]);
   });
 }
 
@@ -627,7 +631,8 @@ $('bNext').onclick = () => newShot();
 $('bReplay').onclick = () => { if (phase !== 'done') return; showShotState(); startPlayback(); $('res').style.display = 'none'; };
 function showShotState() {
   const { setup } = shot;
-  cueBall.position.set(setup.cb[0], setup.cb[1], R); cueBall.visible = true; cueBall.quaternion.identity();
+  cueBall.position.set(setup.cb[0], setup.cb[1], R); cueBall.visible = true; cueBall.quaternion.copy(shot.q0[0]);
+  objBall.quaternion.copy(shot.q0[1]);
   objBall.position.set(setup.ob[0], setup.ob[1], R); objBall.visible = true;
 }
 $('gear').onclick = () => { const s = $('settings'); s.style.display = s.style.display === 'block' ? 'none' : 'block'; };
