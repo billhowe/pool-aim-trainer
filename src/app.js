@@ -15,7 +15,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, callSide: false, shaft: 'wood' }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, call3: true, shaft: 'wood' }, store.get('settings', {}));
 const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
 
@@ -808,10 +808,10 @@ bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
 settings.shaft = shaftKey(settings.shaft);
 bindSel('optShaft', 'shaft', (v) => v, (v) => v);
-bindSel('optCall', 'callSide', (v) => v === 'side', (v) => (v ? 'side' : 'inout'));
+bindSel('optCall', 'call3', (v) => v === 'side', (v) => (v ? 'side' : 'inout'));
 $('optCall').addEventListener('change', setBetButtons);
 function setBetButtons() {
-  const side = settings.callSide;
+  const side = settings.call3;
   $('bThin').style.display = $('bThick').style.display = side ? '' : 'none';
   $('bOut').style.display = side ? 'none' : '';
   $('keysLine').textContent = side
@@ -848,9 +848,9 @@ window.addEventListener('keydown', (e) => {
   if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName)) return;
   if (MODE === 'describe' && e.key.toLowerCase() !== 'r' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
-  if (phase === 'aim' && (k === 'arrowright' || k === 'y' || (settings.callSide && k === '2'))) bet(true);
-  else if (phase === 'aim' && !settings.callSide && (k === 'arrowleft' || k === 'n')) bet(false);
-  else if (phase === 'aim' && settings.callSide && (k === '1' || k === '3')) {
+  if (phase === 'aim' && (k === 'arrowright' || k === 'y' || (settings.call3 && k === '2'))) bet(true);
+  else if (phase === 'aim' && !settings.call3 && (k === 'arrowleft' || k === 'n')) bet(false);
+  else if (phase === 'aim' && settings.call3 && (k === '1' || k === '3')) {
     const want = k === '1' ? '1' : '3';
     const btn = ['bThin', 'bThick'].map($).find((b) => String(b.style.order) === want);
     if (btn) btn.click();
