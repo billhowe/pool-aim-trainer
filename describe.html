@@ -46,7 +46,6 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--chalk);outline
 button:hover{background:rgba(255,255,255,.16)}
 #gear{min-width:44px;padding:0;font-size:20px}
 .tg{padding:0 10px;font-size:15px}
-.abt{display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;font:600 15px 'Barlow Condensed',sans-serif;background:rgba(255,255,255,.08)}
 .tg[aria-pressed=true]{background:rgba(79,179,255,.22);border-color:var(--chalk)}
 .chk{display:flex!important;grid-template-columns:none;gap:10px;align-items:center}
 .chk input{width:20px;height:20px}
@@ -117,7 +116,6 @@ button:hover{background:rgba(255,255,255,.16)}
   <div class="stat"><b id="sStreak">0</b><span>streak</span></div>
   <button id="tgCB" class="tg" aria-pressed="false" title="Cue ball path to contact">CB path</button>
   <button id="tgAfter" class="tg" aria-pressed="false" title="Both balls' paths after contact">After contact</button>
-  <a id="about" class="tg abt" href="about.html">About</a>
   <button id="gear" aria-label="Settings" title="Settings">⚙</button>
 </div>
 
@@ -133,7 +131,7 @@ button:hover{background:rgba(255,255,255,.16)}
   <label><span class="lab">Replay speed</span>
     <select id="optSpeed"><option value="1" selected>Real time</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select></label>
   <p>Drag the view to look around; the aim does not move. Double-click or press R to recentre.</p>
-  <p>Physics notes and sources: <a href="https://github.com/billhowe/pool-aim-trainer/blob/main/PHYSICS.md">PHYSICS.md</a></p>
+  <p><a href="about.html">About</a> this trainer and its physics sources</p>
   <button id="resetScore">Reset score</button>
 </div>
 
