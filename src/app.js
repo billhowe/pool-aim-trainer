@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -15,7 +15,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, callSide: false, shaft: 'standard' }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, callSide: false, shaft: 'wood' }, store.get('settings', {}));
 const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
 
@@ -309,6 +309,12 @@ const cue = new THREE.Group();
   }
   scene.add(cue);
 }
+// Shaft colour follows the shaft setting: maple for wood, black for carbon.
+function setShaftLook(key) {
+  const mat = cue.children[2].material;
+  if (key === 'carbon') { mat.color.setHex(0x161616); mat.roughness = 0.28; }
+  else { mat.color.setHex(0xe9cf9e); mat.roughness = 0.35; }
+}
 
 // Bridge hand, drawn abstractly: a closed loop around the shaft (the index
 // finger) over a rounded mound (the hand) resting on the cloth. Its distance
@@ -530,7 +536,8 @@ function placeCue(setup, theta, pull) {
   // The tip is a dome of radius TIP_R touching the ball at Q, so the cue axis
   // runs through the dome's centre, offset (R + TIP_R)/R times the contact
   // offset: a real cue sits about 30% further off-centre than the contact point.
-  const n = Q.clone().sub(C).normalize();
+  const c = R * Math.sqrt(Math.max(0, 1 - setup.a ** 2 - setup.b ** 2));
+  const n = Q.clone().addScaledVector(d, -c).sub(C).normalize(); // contact point on the ball surface
   const T = C.clone().addScaledVector(n, R + TIP_R);
   const tip = T.addScaledVector(d, TIP_R - pull);
   cue.position.copy(tip);
@@ -540,7 +547,7 @@ function placeCue(setup, theta, pull) {
 
 function showShot(s) {
   shot = s;
-  P = applyConditions({ ...DEFAULTS, endMass: SHAFTS[s.shaft || 'standard'].endMass }, s.cond);
+  P = applyConditions({ ...DEFAULTS, endMass: SHAFTS[shaftKey(s.shaft)].endMass }, s.cond);
   TABLE = buildTable(P);
   L = P.L; W = P.W;
   buildTableMeshes();
@@ -553,6 +560,7 @@ function showShot(s) {
   shot.clothName = cloth.name;
   setCloth(cloth.c, { slow: 'dusty', dirty: 'dusty', bar: 'napped' }[s.cond] || 'clean');
   setBalls(shot.num, s.cond === 'dirty' || s.cond === 'bar');
+  setShaftLook(shaftKey(s.shaft));
   const { setup, theta } = s;
   // Random resting orientations; the simulation's rotation is applied on top
   // of these during playback so the balls never jump at the stroke.
@@ -619,10 +627,16 @@ async function newShot() {
 // edge nearer the object ball's centre. A miss from inside the window (the
 // cue ball or a cushion interfered after contact) has no side, so either
 // side call counts as right.
+// Near-straight shots (cut under 3 degrees) have no clear thick or thin, so
+// the call is which way the aim is off as the shooter sees it: left of the
+// window (counter-clockwise, higher angle) or right of it.
+const STRAIGHT_CUT = 3;
+function isStraight(s) { return Math.abs(s.setup.cut) < STRAIGHT_CUT; }
 function truth(s) {
   if (s.outcome.made) return 'in';
   const { win, setup } = s;
   if (!win || (s.theta >= win.lo && s.theta <= win.hi)) return 'miss';
+  if (isStraight(s)) return s.theta > win.hi ? 'left' : 'right';
   const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
   const thickIsLo = Math.abs(win.lo - thC) < Math.abs(win.hi - thC);
   return (s.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
@@ -658,9 +672,9 @@ function finish() {
   drawMap(shot, shot.outcome.sim.frames);
   const made = shot.outcome.made;
   const tr = truth(shot);
-  $('rVerdict').textContent = made ? 'In' : tr === 'thick' ? 'Missed thick' : tr === 'thin' ? 'Missed thin' : 'Missed';
+  $('rVerdict').textContent = made ? 'In' : ({ thick: 'Missed thick', thin: 'Missed thin', left: 'Missed, aim too left', right: 'Missed, aim too right' })[tr] || 'Missed';
   $('rVerdict').style.color = made ? 'var(--in)' : 'var(--out)';
-  $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${{ in: 'in', miss: 'miss', thick: 'too thick', thin: 'too thin' }[shot.call]}`;
+  $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${{ in: 'in', miss: 'miss', thick: 'too thick', thin: 'too thin', left: 'aim too left', right: 'aim too right' }[shot.call]}`;
   $('rCall').style.color = shot.scored ? 'var(--in)' : 'var(--out)';
   const { win, setup } = shot;
   const dGhost = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]) - 2 * R;
@@ -674,12 +688,12 @@ function finish() {
     items.push('There is no make window for this shot: at this speed and spin no cue angle within 6° of the ghost-ball line drops it in the marked pocket.');
   } else if (shot.theta < win.lo || shot.theta > win.hi) {
     const off = shot.theta < win.lo ? win.lo - shot.theta : shot.theta - win.hi;
-    const side = (shot.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
+    const side = isStraight(shot) ? (shot.theta > win.hi ? 'far left' : 'far right') : (shot.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
     items.push(`Aim was ${(off / DEG).toFixed(2)}° too ${side} (${mm(off)} mm at the object ball).`);
   } else {
     const toLo = shot.theta - win.lo, toHi = win.hi - shot.theta;
     const near = toLo < toHi ? 'lo' : 'hi';
-    const side = (near === 'lo') === thickIsLo ? 'thick' : 'thin';
+    const side = isStraight(shot) ? (near === 'hi' ? 'left' : 'right') : (near === 'lo') === thickIsLo ? 'thick' : 'thin';
     items.push(`Aim was inside the window, ${(Math.min(toLo, toHi) / DEG).toFixed(2)}° (${mm(Math.min(toLo, toHi))} mm) from the ${side} edge.`);
   }
   if (win) {
@@ -695,7 +709,7 @@ function finish() {
     items.push(`Cue ball reached the object ball at ${ev.speed1.toFixed(1)} m/s with ${kind}.`);
   }
   { const sq = strike(makeBall(0, 0, 0), { theta: 0, a: setup.a, b: setup.b, V0: setup.V0, el: setup.el }, P).squirtDeg;
-    if (Math.abs(setup.a) > 0.05) items.push(`Squirt ${Math.abs(sq).toFixed(1)}° (${SHAFTS[shot.shaft || 'standard'].name.toLowerCase()}); swerve from the ${(setup.el / DEG).toFixed(0)}° cue elevation then curves the cue ball back.`); }
+    if (Math.abs(setup.a) > 0.05) items.push(`Squirt ${Math.abs(sq).toFixed(1)}° (${SHAFTS[shaftKey(shot.shaft)].name.toLowerCase()}); swerve from the ${(setup.el / DEG).toFixed(0)}° cue elevation then curves the cue ball back.`); }
   if (ev) items.push(`Throw at contact ${ev.throwDeg.toFixed(1)}° (ball-ball friction μ ${ev.mu.toFixed(3)}${ev.stuck ? ', contact gripped' : ''}).`);
   items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rail e ${railE(1, P).toFixed(2)} at 1 m/s.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
@@ -791,6 +805,7 @@ bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
+settings.shaft = shaftKey(settings.shaft);
 bindSel('optShaft', 'shaft', (v) => v, (v) => v);
 bindSel('optCall', 'callSide', (v) => v === 'side', (v) => (v ? 'side' : 'inout'));
 $('optCall').addEventListener('change', setBetButtons);
@@ -799,7 +814,7 @@ function setBetButtons() {
   $('bThin').style.display = $('bThick').style.display = side ? '' : 'none';
   $('bOut').style.display = side ? 'none' : '';
   $('keysLine').textContent = side
-    ? 'Keys: 1 = too thin, 2 or Y = it goes, 3 = too thick, Space = next, R = recentre view'
+    ? 'Keys: 1 = left button, 2 or Y = it goes, 3 = right button, Space = next, R = recentre view'
     : 'Keys: → or Y = it goes, ← or N = it misses, Space = next, R = recentre view';
 }
 setBetButtons();
@@ -809,13 +824,21 @@ function sideBetButtons() {
   if (!shot) return;
   const { setup, theta } = shot;
   const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
-  const thickLeft = Math.sin(thC - theta) > 0;
-  $('bThick').style.order = thickLeft ? 1 : 3;
-  $('bThin').style.order = thickLeft ? 3 : 1;
+  if (isStraight(shot)) {
+    // left button = aim too far left, right button = aim too far right
+    $('bThin').textContent = 'Aim too left'; $('bThin').dataset.call = 'left'; $('bThin').style.order = 1;
+    $('bThick').textContent = 'Aim too right'; $('bThick').dataset.call = 'right'; $('bThick').style.order = 3;
+  } else {
+    const thickLeft = Math.sin(thC - theta) > 0;
+    $('bThin').textContent = 'Too thin'; $('bThin').dataset.call = 'thin';
+    $('bThick').textContent = 'Too thick'; $('bThick').dataset.call = 'thick';
+    $('bThick').style.order = thickLeft ? 1 : 3;
+    $('bThin').style.order = thickLeft ? 3 : 1;
+  }
   $('bIn').style.order = 2; $('bOut').style.order = 2;
 }
-$('bThin').onclick = () => bet('thin');
-$('bThick').onclick = () => bet('thick');
+$('bThin').onclick = () => bet($('bThin').dataset.call || 'thin');
+$('bThick').onclick = () => bet($('bThick').dataset.call || 'thick');
 for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
   $(id).onclick = () => { settings[key] = !settings[key]; store.set('settings', settings); updatePaths(); };
 }
@@ -826,8 +849,11 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (phase === 'aim' && (k === 'arrowright' || k === 'y' || (settings.callSide && k === '2'))) bet(true);
   else if (phase === 'aim' && !settings.callSide && (k === 'arrowleft' || k === 'n')) bet(false);
-  else if (phase === 'aim' && settings.callSide && k === '1') bet('thin');
-  else if (phase === 'aim' && settings.callSide && k === '3') bet('thick');
+  else if (phase === 'aim' && settings.callSide && (k === '1' || k === '3')) {
+    const want = k === '1' ? '1' : '3';
+    const btn = ['bThin', 'bThick'].map($).find((b) => String(b.style.order) === want);
+    if (btn) btn.click();
+  }
   else if (phase === 'done' && (k === ' ' || k === 'enter')) { e.preventDefault(); newShot(); }
   else if (k === 'r') { look = { yaw: 0, pitch: 0 }; setCamera(); }
   else if (k === 'escape') $('settings').style.display = 'none';

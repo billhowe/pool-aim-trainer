@@ -94,19 +94,24 @@ The model also has an [FAQ page](https://drdavepoolinfo.com/faq/squirt/endmass/)
 
   tan ψ = (5/2)x√(1−x²) / (1 + m/m_e + (5/2)(1−x²)),  x = a
 
-x is the contact-point offset as a fraction of R. The shaft is a setting:
+x is the contact-point offset as a fraction of R. The shaft is a setting,
+with end masses set from measured natural pivot lengths (squirt alone):
 
-| Shaft | m_e | Squirt at 13 mm contact offset | Natural pivot length | Butt shift, back hand 1.07 m behind the tip |
+| Shaft | m_e | Squirt at 13 mm contact offset | Natural pivot length | Butt shift for one tip (13 mm axis offset), back hand 1.07 m behind the tip |
 |---|---|---|---|---|
-| Standard (default) | 10 g | 2.9° | 10.1 in | 2.1 in |
-| Low-deflection | 7.5 g | 2.3° | 13.0 in | 1.7 in |
+| Wood (default) | 10 g | 2.9° | 10.1 in | 1.7 in |
+| Carbon fiber | 6 g | 1.85° | 15.8 in | 1.1 in |
 
-Published pivot lengths: 8 in (high squirt) to 14 in (low squirt) (Platinum
-Billiards, quoted in [Dr. Dave's pivot-length FAQ](https://drdavepoolinfo.com/?p=1997));
-"normal" shafts 9–9.5 in and low-squirt 12–14 in
-([BHE/FHE page](https://www.engr.colostate.edu/~dga/pool/sidespin/bhe-fhe/)).
-Before 2026-12-08 the trainer used 7.5 g for every shot, which is a
-low-deflection shaft.
+Sources: ordinary shafts 9–9.5 in
+([BHE/FHE page](https://www.engr.colostate.edu/~dga/pool/sidespin/bhe-fhe/)),
+and Platinum Billiards' robot table spans 7.6–14.1 in, with its "average" shaft
+near 10 in ([Dr. Dave's published-data FAQ](https://drdavepoolinfo.com/faq/squirt/published-data/)).
+Carbon fiber: Dr. Dave reports 19 in for his Predator Revo, and a forum test
+gives 13 in for a Cuetec Cynergy
+([AZB thread](https://forums.azbilliards.com/goto/post?id=6441276)); 6 g
+sits between them. Wood low-deflection shafts (Predator Z, 314) fall around
+12–14 in and are not offered separately. Before 2026-12-08 the trainer used
+7.5 g (13 in) for every shot.
 
 **Tip shape.** For a given contact point every tip shape gives the same spin
 ([Dr. Dave](https://drdavepoolinfo.com/?p=2085)), and the squirt formula is

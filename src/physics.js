@@ -450,13 +450,14 @@ export function simulate(table, balls, opts = {}) {
   return { frames, events, t };
 }
 
-// Shaft squirt: effective end mass. Natural pivot length at one tip (13 mm)
-// of contact offset, from the end-mass formula: standard 10 g -> ~10 in,
-// low-deflection 7.5 g -> ~13 in. Published ranges: 8 in (high squirt) to
-// 14 in (low squirt) (Platinum Billiards, cited by Dr. Dave); "normal" shafts
-// 9-9.5 in, low-squirt 12-14 in (Dr. Dave's BHE/FHE page).
+// Shaft squirt: effective end mass, set from natural pivot lengths (squirt
+// alone, level cue). Ordinary wood shafts: 9-10 in (Dr. Dave's BHE/FHE page;
+// Platinum Billiards' table averages about 10 in). Carbon fiber: Dr. Dave
+// measured 19 in for his Predator Revo, and a forum test gave 13 in for a
+// Cuetec Cynergy; 6 g puts the model at about 16 in, between them.
 export const SHAFTS = {
-  standard: { name: 'Standard shaft', endMass: 0.010 },
-  ld: { name: 'Low-deflection shaft', endMass: 0.0075 },
+  wood: { name: 'Wood shaft', endMass: 0.010 },
+  carbon: { name: 'Carbon-fiber shaft', endMass: 0.006 },
 };
+export const shaftKey = (k) => (k === 'ld' ? 'carbon' : SHAFTS[k] ? k : 'wood');
 export const TIP_R = 0.00895; // dime-radius tip (17.9 mm dome); drawing only
