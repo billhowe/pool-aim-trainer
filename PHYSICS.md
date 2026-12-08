@@ -8,9 +8,15 @@ forms below.
 
 The backbone is R. Shepard, *Amateur Physics for the Amateur Pool Player*,
 3rd ed. (1997) ([PDF](http://www.sfbilliards.com/Misc/Shepard_apapp.pdf)).
-Shepard derives the cloth, cue-tip and ball-ball relations but leaves several
-quantities open (sliding friction value, side-spin decay, squirt, cushions,
-pockets, speed dependence of ball-ball friction). Those come from published
+The paper has five sections: 1 equipment, 2 slide and natural roll, 3 cue tip
+impact, 4 ball-ball collisions (P4.1–P4.27), and 5 statistics of match play.
+It has no treatment of squirt, cushions or pockets, and it mentions masse
+only in passing (P3.8). Shepard derives the cloth, cue-tip and ball-ball
+relations, but he leaves several quantities open: the sliding friction value,
+side-spin decay, squirt, cushions, pockets, and the speed dependence of
+ball-ball friction. He notes that last one himself under P4.2: "the throw
+angle decreases slightly for very hard shots … due to a slight
+speed-dependence of μbb". Those come from published
 measurements, each cited below. Every refinement reduces to Shepard's result in
 the limit he analyses.
 
@@ -92,7 +98,7 @@ not the aim.
 Elevation is 2–6° by default. When the cue ball is near a rail behind the
 shot, it is raised until the butt clears the rail, as a player would raise it.
 
-## 4. Ball–ball collision (Shepard §4 + Alciatore TP A-14)
+## 4. Ball–ball collision (Shepard §4, P4.2–P4.4, + Alciatore TP A-14)
 
 The normal impulse is Jn = ½(1 + e) m vn along the line of centres.
 
