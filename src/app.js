@@ -458,7 +458,7 @@ function buildPaths() {
   }
 }
 function updatePaths() {
-  const on = (settings.pathCB || settings.pathAfter) && shot && (phase !== 'aim' || settings.preview);
+  const on = (settings.pathCB || settings.pathAfter) && shot && phase !== 'loading';
   if (on) buildPaths(); else clearPaths();
   $('tgCB').setAttribute('aria-pressed', settings.pathCB);
   $('tgAfter').setAttribute('aria-pressed', settings.pathAfter);
@@ -711,10 +711,6 @@ bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
-{
-  const el = $('optPreview'); el.checked = !!settings.preview;
-  el.onchange = () => { settings.preview = el.checked; store.set('settings', settings); updatePaths(); };
-}
 for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
   $(id).onclick = () => { settings[key] = !settings[key]; store.set('settings', settings); updatePaths(); };
 }
