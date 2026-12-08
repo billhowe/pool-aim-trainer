@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pool shot simulator</title>
+<meta name="claude:search" content="A 3D pocket billiards shot simulator. You describe a shot in plain words or by voice, Claude turns it into ball positions, tip, speed and aim, and a physics simulation of throw, squirt, swerve, cloth and cushions plays it out from the shooter's view with an overhead map.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/*
+VOICE: a quiet pool room at night; the table is the whole show, the HUD is a scorekeeper's chalkboard.
+IDEA: the shooter's stance, chin over the cue, with the chalk cube and scoreboard at the edge of vision.
+PICTURE: the full-bleed 3D table seen down the shaft; insets for tip contact, power and the overhead map.
+COLOUR and TYPE: felt green and walnut in the scene; HUD in deep felt-black glass, cream text, chalk blue accent. Barlow Condensed for labels and figures, Barlow for text.
+LAYOUT: scene fills the screen; insets stacked top-right; the call buttons bottom-centre; on phones the insets shrink to a top strip.
+*/
+:root{--glass:rgba(10,22,17,.80);--ink:#f2efe6;--mute:#b9c2b9;--chalk:#4fb3ff;--in:#58d68d;--out:#ff6b5b;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0f0d;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.hud{position:fixed;z-index:2}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.lab{font:600 13px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.02em;color:var(--mute)}
+#side{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;flex-direction:column;gap:10px;width:268px}
+#mapCard{padding:10px}
+#condCard{padding:10px 12px;display:grid;gap:3px}
+#condCard .big{font-size:20px}
+.cd{font-size:14px;line-height:1.3}
+#condCard .sm{font-size:12px;line-height:1.35}
+#map{display:block;width:100%;height:auto}
+#tipCard{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:10px;align-items:stretch}
+#tip{width:112px;height:112px;display:block}
+.pw{display:flex;flex-direction:column;gap:6px}
+.meter{position:relative;flex:1;min-height:60px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
+.meter i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#2f8f5b,#e8c547 60%,#ff6b5b);transition:height .3s}
+.big{font:700 22px/1 'Barlow Condensed',sans-serif}
+.sm{font-size:13px;color:var(--mute)}
+#top{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));padding:10px 14px;display:flex;gap:18px;align-items:center}
+#top h1{margin:0;font:700 20px/1 'Barlow Condensed',sans-serif;letter-spacing:.01em}
+.stat b{display:block;font:700 22px/1 'Barlow Condensed',sans-serif}
+.stat span{font:600 12px/1 'Barlow Condensed',sans-serif;color:var(--mute)}
+button,select{font:600 16px/1 'Barlow Condensed',sans-serif;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
+button:hover{background:rgba(255,255,255,.16)}
+#gear{min-width:44px;padding:0;font-size:20px}
+.tg{padding:0 10px;font-size:15px}
+.abt{display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;font:600 15px 'Barlow Condensed',sans-serif;background:rgba(255,255,255,.08)}
+.tg[aria-pressed=true]{background:rgba(79,179,255,.22);border-color:var(--chalk)}
+.chk{display:flex!important;grid-template-columns:none;gap:10px;align-items:center}
+.chk input{width:20px;height:20px}
+#bet{left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:12px;padding:10px;align-items:center}
+#bet .q{font:600 18px/1.1 'Barlow Condensed',sans-serif;padding:0 6px;white-space:nowrap}
+#bet button{min-width:120px;font-size:20px;min-height:52px}
+#bIn{background:rgba(88,214,141,.18);border-color:rgba(88,214,141,.6)}
+#bOut{background:rgba(255,107,91,.16);border-color:rgba(255,107,91,.6)}
+#res{left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));width:min(560px,calc(100vw - 24px));padding:14px 16px;display:none}
+#res .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#res .verdict{font:700 30px/1 'Barlow Condensed',sans-serif}
+#res .call{font:600 18px/1 'Barlow Condensed',sans-serif}
+#res ul{margin:8px 0 10px;padding-left:18px;font-size:15px;color:#dfe6df}
+#res li{margin:2px 0}
+#res .row{display:flex;gap:10px;flex-wrap:wrap}
+#res .row button:first-child{background:var(--chalk);color:#06131f;border-color:var(--chalk)}
+#status{left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;display:none;font:600 18px 'Barlow Condensed',sans-serif}
+#settings{top:70px;left:max(12px,env(safe-area-inset-left));padding:14px;display:none;width:300px}
+#settings label{display:grid;gap:4px;margin-bottom:12px}
+#settings select{width:100%;font-family:Barlow,sans-serif;font-size:16px;background:#14231c}
+#settings p{margin:0 0 10px;font-size:13px;color:var(--mute)}
+#settings a{color:var(--chalk)}
+.keys{font-size:12px;color:var(--mute);margin-top:6px}
+#look{display:none}
+@media (max-width:760px), (max-height:520px){
+  #side{width:auto;flex-direction:row;left:auto;gap:6px}
+  #mapCard{width:150px;padding:6px}
+  #tipCard{padding:6px;gap:6px}
+  #condCard{position:fixed;left:max(12px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 150px);width:150px;padding:6px 8px}
+  #condCard .big{font-size:16px}
+  #condCard .cd,#condCard .lab{display:none}
+  #condCard .sm{font-size:11px}
+  #tip{width:72px;height:72px}
+  .pw .big{font-size:16px}
+  #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
+  #top h1{display:none}
+  .tg{font-size:13px;padding:0 8px}
+  #bet button{min-width:96px}
+  #bet .q{display:none}
+}
+@media (prefers-reduced-motion:reduce){.meter i{transition:none}}
+#top .stat{display:none}
+.keys{display:none}
+#dPanel{left:max(12px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:min(460px,calc(100vw - 24px));padding:12px 14px;display:none}
+#dPanel textarea{width:100%;min-height:92px;resize:vertical;font:16px/1.4 Barlow,sans-serif;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:10px}
+#dPanel textarea:focus-visible{outline:2px solid var(--chalk)}
+#dPanel .row{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+#dGo{background:var(--chalk);color:#06131f;border-color:var(--chalk)}
+#dGo:disabled{opacity:.6;cursor:wait}
+#dMic[aria-pressed=true]{background:rgba(255,107,91,.25);border-color:var(--out)}
+#dMsg{font-size:14px;color:var(--mute);flex:1;min-width:160px}
+#dOut{margin:8px 0 0;padding-left:18px;font-size:14px;color:#dfe6df;max-height:30vh;overflow:auto}
+#shoot{right:max(12px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:none;padding:8px}
+#shoot button{min-width:140px;min-height:52px;font-size:20px;background:var(--chalk);color:#06131f;border-color:var(--chalk)}
+#res{left:auto;right:max(12px,env(safe-area-inset-right));transform:none;width:min(520px,calc(100vw - 24px))}
+@media (max-width:760px), (max-height:520px){#res{right:12px;bottom:auto;top:200px;max-height:45vh;overflow:auto}#dPanel{bottom:12px}#dOut{max-height:18vh}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Shooter's view down the cue"></canvas>
+
+<div id="top" class="hud card">
+  <h1>Shot simulator</h1>
+  <div class="stat"><b id="sScore">0/0</b><span>calls right</span></div>
+  <div class="stat"><b id="sPct">–</b><span>accuracy</span></div>
+  <div class="stat"><b id="sStreak">0</b><span>streak</span></div>
+  <button id="tgCB" class="tg" aria-pressed="false" title="Cue ball path to contact">CB path</button>
+  <button id="tgAfter" class="tg" aria-pressed="false" title="Both balls' paths after contact">After contact</button>
+  <a id="about" class="tg abt" href="about.html">About</a>
+  <button id="gear" aria-label="Settings" title="Settings">⚙</button>
+</div>
+
+<div id="settings" class="hud card" role="dialog" aria-label="Settings">
+  <label><span class="lab">Difficulty (how close shots sit to the pocket's edge)</span>
+    <select id="optDiff"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label>
+  <label><span class="lab">Side spin</span>
+    <select id="optEng"><option value="on" selected>Random english (squirt, throw, swerve)</option><option value="off">Centre-line only (follow / draw)</option></select></label>
+  <label><span class="lab">Ball-ball physics</span>
+    <select id="optModel"><option value="measured" selected>Shepard + measured friction (Alciatore/Marlow)</option><option value="shepard">Shepard as published (constant μ, elastic)</option></select></label>
+  <label><span class="lab">Table conditions</span>
+    <select id="optCond"><option value="random" selected>Random each shot</option><option value="fast">Fast: new tournament cloth</option><option value="standard">Standard: broken-in cloth</option><option value="slow">Slow: old cloth, humid</option><option value="dirty">Dirty balls</option><option value="bar">Bar box (7 ft, napped cloth)</option></select></label>
+  <label class="chk"><input type="checkbox" id="optPreview"><span>Show the path overlays before I call (practice mode)</span></label>
+  <label><span class="lab">Replay speed</span>
+    <select id="optSpeed"><option value="1" selected>Real time</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select></label>
+  <p>Drag the view to look around; the aim does not move. Double-click or press R to recentre.</p>
+  <p>Physics notes and sources: <a href="https://github.com/billhowe/pool-aim-trainer/blob/main/PHYSICS.md">PHYSICS.md</a></p>
+  <button id="resetScore">Reset score</button>
+</div>
+
+<div id="side" class="hud">
+  <div id="mapCard" class="card"><canvas id="map" width="496" height="276" aria-label="Overhead map with the target pocket highlighted"></canvas></div>
+  <div id="condCard" class="card">
+    <span class="lab">Table conditions</span>
+    <div class="big" id="cName">–</div>
+    <div class="cd" id="cDesc"></div>
+    <div class="sm" id="cNums"></div>
+  </div>
+  <div id="tipCard" class="card">
+    <canvas id="tip" width="224" height="224" aria-label="Cue tip contact on the cue ball"></canvas>
+    <div class="pw">
+      <span class="lab">Power</span>
+      <div class="meter"><i id="pwFill" style="height:0"></i></div>
+      <span class="big" id="pwWord">–</span>
+      <span class="sm" id="pwNum"></span>
+    </div>
+  </div>
+</div>
+
+<div id="bet" class="hud card">
+  <span class="q">Does it go in the marked pocket?</span>
+  <button id="bIn">It goes</button>
+  <button id="bOut">It misses</button>
+</div>
+
+<div id="res" class="hud card" aria-live="polite">
+  <div class="head"><span class="verdict" id="rVerdict"></span><span class="call" id="rCall"></span></div>
+  <ul id="rList"></ul>
+  <div class="row"><button id="bNext">Next shot</button><button id="bReplay">Replay</button></div>
+  <div class="keys">Keys: → or Y = it goes, ← or N = it misses, Space = next, R = recentre view</div>
+</div>
+
+<div id="dPanel" class="hud card">
+  <span class="lab">Describe a shot</span>
+  <textarea id="dText" placeholder="e.g. Cue ball a diamond off the head rail, 3-ball near the foot spot. Cut it into the foot left corner with a touch of low right english, medium speed."></textarea>
+  <div class="row"><button id="dGo">Simulate</button><button id="dMic" hidden aria-pressed="false">Speak</button><span id="dMsg">Claude reads your description, then the physics engine plays it. Ctrl/⌘+Enter also works.</span></div>
+  <ul id="dOut"></ul>
+</div>
+<div id="shoot" class="hud card"><button id="shootBtn">Shoot</button></div>
+<div id="status" class="hud card">Setting up a shot…</div>
+
+<script>window.PAT_MODE = "describe";</script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

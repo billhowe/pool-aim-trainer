@@ -12,7 +12,9 @@ swerve, cloth slide and roll, throw, cushions and pocket facings. The model is
 built on Shepard's *Amateur Physics for the Amateur Pool Player*. See
 [PHYSICS.md](PHYSICS.md) for every equation and its source.
 
-- Play: open `index.html` from any static host. GitHub Pages serves it from `main`.
+- Aim trainer: `index.html`, served by GitHub Pages at https://billhowe.github.io/pool-aim-trainer/
+- Shot simulator: `describe.html`. You describe a shot in words and Claude turns it into parameters. This needs Claude, so it runs as a claude.ai artifact: https://claude.ai/artifact/Lf46Ldeoop5D62Cm4fyikJ
+- About and sources: `about.html`
 - Physics checks: `node tests/validate.mjs`
 - Shot generator benchmark: `node tests/gen.mjs medium 20`
 

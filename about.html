@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About the pool aim trainer</title>
+<meta name="claude:search" content="About page for a 3D pool aim trainer and shot simulator: what it does, how each shot's outcome is simulated, and the physics sources behind it, from Shepard's Amateur Physics for the Amateur Pool Player to Alciatore's technical proofs and measurements.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/*
+VOICE: a well-set reference note, calm and exact.
+IDEA: the inside cover of a physics notebook kept by a pool player.
+PICTURE: a small diagram of the cue ball meeting the object ball, the forces named.
+COLOUR and TYPE: felt-black ground, cream text, chalk blue accent; Barlow Condensed headings, Barlow text.
+LAYOUT: one readable column, sources as a numbered reference list.
+*/
+:root{color-scheme:dark;--bg:#0d1411;--ink:#f2efe6;--mute:#b9c2b9;--chalk:#4fb3ff;--line:rgba(255,255,255,.14);--felt:#1d6b46}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:clamp(24px,5vw,56px) max(5vw,18px) 64px}
+nav{display:flex;gap:16px;flex-wrap:wrap;font:600 16px 'Barlow Condensed',sans-serif;margin-bottom:28px}
+a{color:var(--chalk)}
+h1{font:700 clamp(32px,6vw,46px)/1.05 'Barlow Condensed',sans-serif;margin:0 0 12px;text-wrap:balance}
+h2{font:700 26px/1.1 'Barlow Condensed',sans-serif;margin:40px 0 10px}
+p,li{color:#e6e3da}
+.lead{font-size:19px;color:var(--ink)}
+.fig{margin:24px 0;border:1px solid var(--line);border-radius:12px;background:var(--felt);overflow:hidden}
+.fig svg{display:block;width:100%;height:auto}
+ol.refs{padding-left:22px}
+ol.refs li{margin:10px 0}
+.what{color:var(--mute);font-size:15px;display:block}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 14px 'Barlow Condensed',sans-serif;color:var(--mute)}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<nav><a href="https://billhowe.github.io/pool-aim-trainer/">Aim trainer</a><a href="https://claude.ai/artifact/Lf46Ldeoop5D62Cm4fyikJ">Shot simulator</a><a href="https://github.com/billhowe/pool-aim-trainer">Code</a><a href="https://github.com/billhowe/pool-aim-trainer/blob/main/PHYSICS.md">Full physics notes</a></nav>
+<h1>About the pool aim trainer</h1>
+<p class="lead">You see a shot from the shooter's eye, call whether it drops, and then watch it play out. The answer is never a geometric rule of thumb. Every shot is a full time-stepped simulation of the cue strike, the cloth, the collision and the cushions.</p>
+
+<div class="fig" aria-label="Diagram: the cue ball meets the object ball; squirt, throw and the cut are labelled">
+<svg viewBox="0 0 760 250" role="img">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f2efe6"/></marker></defs>
+  <line x1="60" y1="190" x2="370" y2="140" stroke="#f2efe6" stroke-width="2" stroke-dasharray="6 6" opacity=".6"/>
+  <line x1="60" y1="190" x2="372" y2="122" stroke="#4fb3ff" stroke-width="3"/>
+  <circle cx="60" cy="190" r="26" fill="#f6f4ee"/><circle cx="52" cy="196" r="5" fill="#2a6fd6"/>
+  <circle cx="372" cy="122" r="26" fill="none" stroke="#f6f4ee" stroke-width="2" stroke-dasharray="4 4"/>
+  <circle cx="420" cy="104" r="26" fill="#f2c230"/>
+  <line x1="420" y1="104" x2="690" y2="20" stroke="#f2c230" stroke-width="3" marker-end="url(#ah)"/>
+  <line x1="420" y1="104" x2="690" y2="4" stroke="#f2efe6" stroke-width="1.5" stroke-dasharray="5 5" opacity=".6"/>
+  <text x="120" y="228" fill="#f2efe6" font-family="Barlow" font-size="17">squirt: the cue ball leaves off the cue line</text>
+  <text x="470" y="150" fill="#f2efe6" font-family="Barlow" font-size="17">throw: friction turns the object ball</text>
+  <text x="470" y="172" fill="#b9c2b9" font-family="Barlow" font-size="15">off the line of centres</text>
+  <text x="250" y="92" fill="#b9c2b9" font-family="Barlow" font-size="15">ghost ball</text>
+</svg>
+</div>
+
+<h2>The sources</h2>
+<p>The model is built on two main bodies of work, filled in by a few measurements and specifications.</p>
+<ol class="refs">
+<li><b>Ron Shepard, <i>Amateur Physics for the Amateur Pool Player</i>, 3rd ed., 1997.</b> <a href="http://www.sfbilliards.com/Misc/Shepard_apapp.pdf">PDF</a>
+<span class="what">This is the backbone. It covers ball properties, slide and natural roll, the rolling "table speed", the cue-tip impact (ball speed and spin from tip height), and throw from ball-to-ball friction, μ cos Θ. Shepard's later paper on cue-ball squirt supplies the shaft end-mass idea used for squirt.</span></li>
+<li><b>David G. Alciatore ("Dr. Dave"), technical proofs and measurements.</b> <a href="https://drdavepoolinfo.com/">drdavepoolinfo.com</a>
+<span class="what">These fill in what Shepard leaves open:</span>
+<ul class="what">
+<li>Throw friction that depends on speed, with the gearing limit (TP A-14).</li>
+<li>Squirt from shaft end mass (TP A-31).</li>
+<li>Physical constants and typical shot-speed categories.</li>
+<li>The rail restitution and cloth friction measured by high-speed video in Mathavan, Jackson, Parkin &amp; Alciatore, <a href="https://drdavepoolinfo.com//physics_articles/ajp_09_hsv_article.pdf"><i>Am. J. Phys.</i> 77 (2009)</a>.</li>
+</ul></li>
+<li><b>I. Han, "Dynamics in carom and three cushion billiards", <i>J. Mech. Sci. Tech.</i> 19(4), 2005.</b>
+<span class="what">The cushion impact model, with the contact on the cushion nose above the ball's centre.</span></li>
+<li><b>WPA equipment specifications.</b>
+<span class="what">Ball size, the 9 ft playing area, pocket mouths, facing angles and shelf depths, and cushion nose height.</span></li>
+<li><b>pooltool (E. Kiefl).</b> <a href="https://pooltool.readthedocs.io/">docs</a>
+<span class="what">An open-source billiards simulator, used to cross-check parameter conventions and defaults.</span></li>
+</ol>
+
+<h2>What is simulated</h2>
+<div class="scroll"><table>
+<thead><tr><th>Effect</th><th>Model</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>Cue tip impact</td><td>Impulse along an elevated cue at the tip contact point</td><td>Shepard §3, generalised</td></tr>
+<tr><td>Squirt</td><td>Shaft end-mass deflection, about 2.4° at half-tip english</td><td>Shepard (squirt paper); Alciatore TP A-31</td></tr>
+<tr><td>Swerve</td><td>Comes out of the cloth friction law once the cue is elevated</td><td>Shepard §2</td></tr>
+<tr><td>Slide to roll</td><td>Exact 7/2 μg slip decay, then rolling resistance</td><td>Shepard §2</td></tr>
+<tr><td>Throw</td><td>Friction impulse on the contact slip, with the gearing limit</td><td>Shepard §4; Alciatore TP A-14</td></tr>
+<tr><td>Cushions</td><td>Impulse at the nose height, with friction and speed-dependent restitution</td><td>Han 2005; Mathavan et al. 2009</td></tr>
+<tr><td>Pockets</td><td>Pocket facings at the WPA angles; the ball drops past the shelf</td><td>WPA</td></tr>
+<tr><td>Table conditions</td><td>Five presets that change rolling and sliding friction, rails, ball friction and table size</td><td>Measured ranges, plus tuned estimates</td></tr>
+</tbody></table></div>
+
+<h2>How honest is it?</h2>
+<p>The engine reproduces the following:</p>
+<ul>
+<li>Shepard's closed forms: the cue-ball speed and spin from the tip, natural roll at 2R/5, and the 5/7 speed after a stun shot.</li>
+<li>His lag-time example.</li>
+<li>The 90° rule, corrected for throw and restitution.</li>
+<li>The 30° rule, giving 33.6°.</li>
+</ul>
+<p>The tests in <code>tests/validate.mjs</code> check all of these. Two kinds of value are estimates, not measurements: the slower table presets and the dirty-ball friction multiplier. The <a href="https://github.com/billhowe/pool-aim-trainer/blob/main/PHYSICS.md">physics notes</a> mark each one.</p>
+
+<h2>The shot simulator</h2>
+<p>In the <a href="https://claude.ai/artifact/Lf46Ldeoop5D62Cm4fyikJ">shot simulator</a> (on claude.ai, because it needs Claude) you describe a shot in plain words, or by voice where it's available. Claude reads the description and converts it into table coordinates, tip position, speed and aim, and lists what it assumed. The same physics engine then plays the shot. Claude is only used to read the description. The outcome always comes from the simulation.</p>
+</main>
+</body>
+</html>

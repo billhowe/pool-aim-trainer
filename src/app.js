@@ -8,6 +8,7 @@ let TABLE = buildTable(P);
 const R = P.R;
 let L = P.L, W = P.W;
 const $ = (id) => document.getElementById(id);
+const MODE = window.PAT_MODE || 'trainer';
 
 // ------------------------------------------------------------------ settings & score
 const store = {
@@ -467,17 +468,17 @@ function updatePaths() {
 let worker = null;
 let pending = new Map();
 let reqId = 0;
-function requestShot() {
+function workerCall(msg) {
   if (!worker) {
     worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
+  return new Promise((res) => { pending.set(id, res); worker.postMessage({ id, ...msg }); });
+}
+function requestShot() {
   const seed = (Math.random() * 2 ** 32) >>> 0;
-  return new Promise((res) => {
-    pending.set(id, res);
-    worker.postMessage({ id, seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond() } });
-  });
+  return workerCall({ seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond() } });
 }
 let nextShot = null; // promise of the following shot
 let shot = null;
@@ -508,7 +509,7 @@ function showShot(s) {
   $('cName').textContent = C.name;
   $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table');
   $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${C.throwK.toFixed(2)}`;
-  shot.num = 1 + Math.floor(Math.random() * 15);
+  shot.num = s.num || 1 + Math.floor(Math.random() * 15);
   const cloth = CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
   shot.clothName = cloth.name;
   setCloth(cloth.c, { slow: 'dusty', dirty: 'dusty', bar: 'napped' }[s.cond] || 'clean');
@@ -550,7 +551,9 @@ function showShot(s) {
   drawMap(shot, null);
   phase = 'aim';
   updatePaths();
-  $('bet').style.display = 'flex'; $('res').style.display = 'none'; $('status').style.display = 'none';
+  $('bet').style.display = MODE === 'describe' ? 'none' : 'flex';
+  $('res').style.display = 'none'; $('status').style.display = 'none';
+  if (MODE === 'describe') $('shoot').style.display = 'flex';
 }
 
 async function newShot() {
@@ -584,7 +587,7 @@ function startPlayback() {
 
 function finish() {
   phase = 'done';
-  if (shot.scored == null) {
+  if (MODE !== 'describe' && shot.scored == null) {
     const made = shot.outcome.made;
     const right = shot.call === made;
     score.total++; if (right) { score.right++; score.streak++; score.best = Math.max(score.best, score.streak); } else score.streak = 0;
@@ -596,16 +599,19 @@ function finish() {
   const made = shot.outcome.made;
   $('rVerdict').textContent = made ? 'In' : 'Missed';
   $('rVerdict').style.color = made ? 'var(--in)' : 'var(--out)';
-  $('rCall').textContent = shot.scored ? `You called it` : `You called ${shot.call ? 'in' : 'miss'}`;
+  $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${shot.call ? 'in' : 'miss'}`;
   $('rCall').style.color = shot.scored ? 'var(--in)' : 'var(--out)';
   const { win, setup } = shot;
   const dGhost = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]) - 2 * R;
   const mm = (rad) => { const v = Math.abs(rad * dGhost * 1000); return v < 10 ? v.toFixed(1) : v.toFixed(0); };
   const items = [];
   const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
+  if (MODE === 'describe') items.push(...(shot.aimNote ? [shot.aimNote] : []));
   // "thick" side = towards the object ball centre
-  const thickIsLo = Math.abs(win.lo - thC) < Math.abs(win.hi - thC);
-  if (shot.theta < win.lo || shot.theta > win.hi) {
+  const thickIsLo = win ? Math.abs(win.lo - thC) < Math.abs(win.hi - thC) : true;
+  if (!win) {
+    items.push('There is no make window for this shot: at this speed and spin no cue angle within 6° of the ghost-ball line drops it in the marked pocket.');
+  } else if (shot.theta < win.lo || shot.theta > win.hi) {
     const off = shot.theta < win.lo ? win.lo - shot.theta : shot.theta - win.hi;
     const side = (shot.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
     items.push(`Aim was ${(off / DEG).toFixed(2)}° too ${side} (${mm(off)} mm at the object ball).`);
@@ -615,10 +621,12 @@ function finish() {
     const side = (near === 'lo') === thickIsLo ? 'thick' : 'thin';
     items.push(`Aim was inside the window, ${(Math.min(toLo, toHi) / DEG).toFixed(2)}° (${mm(Math.min(toLo, toHi))} mm) from the ${side} edge.`);
   }
+  if (win) {
   if (made !== (shot.theta >= win.lo && shot.theta <= win.hi)) items.push('The cue ball or a cushion changed the outcome after the first contact.');
   items.push(`Make window ${(win.width / DEG).toFixed(2)}° of cue angle, about ${mm(win.width)} mm of ghost-ball position.`);
   const ghostDeg = shot.ghostOffsetDeg;
   items.push(`Cut ${Math.abs(setup.cut).toFixed(0)}°. The window's centre sits ${Math.abs(ghostDeg).toFixed(2)}° (${mm(ghostDeg * DEG)} mm) ${ghostDeg * (thickIsLo ? 1 : -1) > 0 ? 'thinner' : 'thicker'} than the ghost-ball line to the pocket centre (throw, squirt, swerve and the pocket's shape combined).`);
+  }
   const ev = shot.outcome.sim.events.find((e) => e.type === 'ball');
   if (ev && ev.roll1 != null) {
     const r = ev.roll1;
@@ -631,7 +639,8 @@ function finish() {
   if (shot.outcome.obPocket >= 0 && !made) items.push('The object ball dropped in a different pocket.');
   $('rList').innerHTML = items.map((t) => `<li>${t}</li>`).join('');
   $('res').style.display = 'block';
-  $('bNext').focus({ preventScroll: true });
+  if (MODE === 'describe') { $('bNext').style.display = 'none'; $('dPanel').style.display = 'block'; }
+  else $('bNext').focus({ preventScroll: true });
 }
 
 function renderScore() {
@@ -711,7 +720,8 @@ for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
 }
 $('resetScore').onclick = () => { score = { right: 0, total: 0, streak: 0, best: 0 }; store.set('score', score); renderScore(); };
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'SELECT') return;
+  if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName)) return;
+  if (MODE === 'describe' && e.key.toLowerCase() !== 'r' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
   if (phase === 'aim' && (k === 'arrowright' || k === 'y')) bet(true);
   else if (phase === 'aim' && (k === 'arrowleft' || k === 'n')) bet(false);
@@ -724,5 +734,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-newShot();
+if (MODE === 'describe') import('./describe.js').then((m) => m.init({ workerCall, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, bet };
