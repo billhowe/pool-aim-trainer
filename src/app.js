@@ -14,7 +14,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random' }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false }, store.get('settings', {}));
 const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
 
@@ -409,6 +409,60 @@ window.addEventListener('resize', resize);
   canvas.addEventListener('dblclick', () => { look = { yaw: 0, pitch: 0 }; setCamera(); });
 }
 
+// ------------------------------------------------------------------ path overlays
+// Cue ball to first contact: a ball-wide translucent column ending in a
+// round tip (the cue ball where it meets the object ball). After contact:
+// thin lines on the cloth for both balls.
+const pathGroup = new THREE.Group(); scene.add(pathGroup);
+const colMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, roughness: 0.6, depthWrite: false });
+function clearPaths() {
+  for (const o of [...pathGroup.children]) { pathGroup.remove(o); o.geometry.dispose(); if (o.material !== colMat) o.material.dispose(); }
+}
+function buildPaths() {
+  clearPaths();
+  if (!shot) return;
+  const fr = shot.outcome.sim.frames;
+  const hit = shot.outcome.sim.events.find((e) => e.type === 'ball');
+  const iHit = hit ? Math.min(fr.length - 1, Math.ceil(hit.t * 120)) : fr.length - 1;
+  const pts = (k, i0, i1, z) => {
+    const out = [];
+    for (let i = i0; i <= i1; i++) {
+      const b = fr[i].b[k];
+      if (b.s === 'pocketed') break;
+      const p = new THREE.Vector3(b.p[0], b.p[1], z);
+      if (!out.length || out[out.length - 1].distanceTo(p) > 0.004) out.push(p);
+    }
+    return out;
+  };
+  if (settings.pathCB) {
+    const p = pts(0, 0, iHit, R);
+    if (hit) p.push(new THREE.Vector3(hit.p[0], hit.p[1], R)); // exact contact position
+    if (p.length >= 2) {
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), Math.min(400, p.length * 2), R, 24, false), colMat);
+      tube.renderOrder = 2; pathGroup.add(tube);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 16), colMat);
+      tip.position.copy(p[p.length - 1]); tip.renderOrder = 2; pathGroup.add(tip);
+    }
+  }
+  if (settings.pathAfter && hit) {
+    const line = (k, color) => {
+      const p = pts(k, iHit, fr.length - 1, 0.004);
+      if (p.length < 2) return;
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), Math.min(600, p.length * 2), 0.0035, 6, false),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }));
+      pathGroup.add(m);
+    };
+    line(0, 0xffffff);
+    line(1, new THREE.Color(BALLS[(shot.num - 1) % 8][0]));
+  }
+}
+function updatePaths() {
+  const on = (settings.pathCB || settings.pathAfter) && shot && (phase !== 'aim' || settings.preview);
+  if (on) buildPaths(); else clearPaths();
+  $('tgCB').setAttribute('aria-pressed', settings.pathCB);
+  $('tgAfter').setAttribute('aria-pressed', settings.pathAfter);
+}
+
 // ------------------------------------------------------------------ shot lifecycle
 let worker = null;
 let pending = new Map();
@@ -495,6 +549,7 @@ function showShot(s) {
   mapRot = Math.round(((ang - 90) + 360) % 360 / 90) % 4;
   drawMap(shot, null);
   phase = 'aim';
+  updatePaths();
   $('bet').style.display = 'flex'; $('res').style.display = 'none'; $('status').style.display = 'none';
 }
 
@@ -522,6 +577,7 @@ function bet(callIn) {
 
 function startPlayback() {
   phase = 'play';
+  updatePaths();
   play = { t0: performance.now(), stroke: 0.55, frames: shot.outcome.sim.frames, drop: [null, null] };
   look = { yaw: look.yaw, pitch: look.pitch };
 }
@@ -646,6 +702,13 @@ bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
+{
+  const el = $('optPreview'); el.checked = !!settings.preview;
+  el.onchange = () => { settings.preview = el.checked; store.set('settings', settings); updatePaths(); };
+}
+for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
+  $(id).onclick = () => { settings[key] = !settings[key]; store.set('settings', settings); updatePaths(); };
+}
 $('resetScore').onclick = () => { score = { right: 0, total: 0, streak: 0, best: 0 }; store.set('score', score); renderScore(); };
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT') return;

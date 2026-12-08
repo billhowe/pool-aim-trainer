@@ -45,6 +45,10 @@ button,select{font:600 16px/1 'Barlow Condensed',sans-serif;color:var(--ink);bac
 button:focus-visible,select:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
 button:hover{background:rgba(255,255,255,.16)}
 #gear{min-width:44px;padding:0;font-size:20px}
+.tg{padding:0 10px;font-size:15px}
+.tg[aria-pressed=true]{background:rgba(79,179,255,.22);border-color:var(--chalk)}
+.chk{display:flex!important;grid-template-columns:none;gap:10px;align-items:center}
+.chk input{width:20px;height:20px}
 #bet{left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:12px;padding:10px;align-items:center}
 #bet .q{font:600 18px/1.1 'Barlow Condensed',sans-serif;padding:0 6px;white-space:nowrap}
 #bet button{min-width:120px;font-size:20px;min-height:52px}
@@ -78,6 +82,7 @@ button:hover{background:rgba(255,255,255,.16)}
   .pw .big{font-size:16px}
   #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
   #top h1{display:none}
+  .tg{font-size:13px;padding:0 8px}
   #bet button{min-width:96px}
   #bet .q{display:none}
 }
@@ -92,6 +97,8 @@ button:hover{background:rgba(255,255,255,.16)}
   <div class="stat"><b id="sScore">0/0</b><span>calls right</span></div>
   <div class="stat"><b id="sPct">–</b><span>accuracy</span></div>
   <div class="stat"><b id="sStreak">0</b><span>streak</span></div>
+  <button id="tgCB" class="tg" aria-pressed="false" title="Cue ball path to contact">CB path</button>
+  <button id="tgAfter" class="tg" aria-pressed="false" title="Both balls' paths after contact">After contact</button>
   <button id="gear" aria-label="Settings" title="Settings">⚙</button>
 </div>
 
@@ -104,6 +111,7 @@ button:hover{background:rgba(255,255,255,.16)}
     <select id="optModel"><option value="measured" selected>Shepard + measured friction (Alciatore/Marlow)</option><option value="shepard">Shepard as published (constant μ, elastic)</option></select></label>
   <label><span class="lab">Table conditions</span>
     <select id="optCond"><option value="random" selected>Random each shot</option><option value="fast">Fast: new tournament cloth</option><option value="standard">Standard: broken-in cloth</option><option value="slow">Slow: old cloth, humid</option><option value="dirty">Dirty balls</option><option value="bar">Bar box (7 ft, napped cloth)</option></select></label>
+  <label class="chk"><input type="checkbox" id="optPreview"><span>Show the path overlays before I call (practice mode)</span></label>
   <label><span class="lab">Replay speed</span>
     <select id="optSpeed"><option value="1" selected>Real time</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select></label>
   <p>Drag the view to look around; the aim does not move. Double-click or press R to recentre.</p>
