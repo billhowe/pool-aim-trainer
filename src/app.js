@@ -379,8 +379,8 @@ let look = { yaw: 0, pitch: 0 };
 function setCamera() {
   if (!rig) return;
   const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-  const hf = 62 * DEG;
-  camera.fov = Math.min(88, Math.max(42, 2 * Math.atan(Math.tan(hf / 2) / aspect) / DEG));
+  const hf = 50 * DEG; // about a normal-lens view; wider lenses shrink the balls
+  camera.fov = Math.min(80, Math.max(34, 2 * Math.atan(Math.tan(hf / 2) / aspect) / DEG));
   camera.aspect = aspect; camera.updateProjectionMatrix();
   camera.position.set(...rig.eye);
   const yaw = rig.yaw + look.yaw, pitch = rig.pitch + look.pitch;
@@ -526,9 +526,9 @@ function showShot(s) {
   const { d, Q } = placeCue(setup, theta, 0.012);
   // Eye: above the cue, chin-over-cue stance, ~0.8 m behind the tip.
   const dh = new THREE.Vector3(Math.cos(theta), Math.sin(theta), 0);
-  const back = 0.8;
+  const back = 0.6; // eye behind the tip: chin-over-cue stance
   const cueZ = Q.z + back * Math.tan(setup.el);
-  const eye = [Q.x - dh.x * back, Q.y - dh.y * back, cueZ + 0.17];
+  const eye = [Q.x - dh.x * back, Q.y - dh.y * back, cueZ + 0.14];
   // pitch: look toward a point along the cue line near the object ball distance
   const dOb = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]);
   const ahead = back + Math.min(dOb, 1.6) * 0.8;
