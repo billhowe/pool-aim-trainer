@@ -628,15 +628,16 @@ async function newShot() {
 // cue ball or a cushion interfered after contact) has no side, so either
 // side call counts as right.
 // Near-straight shots (cut under 3 degrees) have no clear thick or thin, so
-// the call is which way the aim is off as the shooter sees it: left of the
-// window (counter-clockwise, higher angle) or right of it.
+// the call is which side of the pocket the object ball misses, as the shooter
+// sees it. Aiming left of the window (counter-clockwise, higher angle) hits
+// the object ball left of centre and sends it right, and vice versa.
 const STRAIGHT_CUT = 3;
 function isStraight(s) { return Math.abs(s.setup.cut) < STRAIGHT_CUT; }
 function truth(s) {
   if (s.outcome.made) return 'in';
   const { win, setup } = s;
   if (!win || (s.theta >= win.lo && s.theta <= win.hi)) return 'miss';
-  if (isStraight(s)) return s.theta > win.hi ? 'left' : 'right';
+  if (isStraight(s)) return s.theta > win.hi ? 'right' : 'left';
   const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
   const thickIsLo = Math.abs(win.lo - thC) < Math.abs(win.hi - thC);
   return (s.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
@@ -672,9 +673,9 @@ function finish() {
   drawMap(shot, shot.outcome.sim.frames);
   const made = shot.outcome.made;
   const tr = truth(shot);
-  $('rVerdict').textContent = made ? 'In' : ({ thick: 'Missed thick', thin: 'Missed thin', left: 'Missed, aim too left', right: 'Missed, aim too right' })[tr] || 'Missed';
+  $('rVerdict').textContent = made ? 'In' : ({ thick: 'Missed thick', thin: 'Missed thin', left: 'Missed left', right: 'Missed right' })[tr] || 'Missed';
   $('rVerdict').style.color = made ? 'var(--in)' : 'var(--out)';
-  $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${{ in: 'in', miss: 'miss', thick: 'too thick', thin: 'too thin', left: 'aim too left', right: 'aim too right' }[shot.call]}`;
+  $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${{ in: 'in', miss: 'miss', thick: 'too thick', thin: 'too thin', left: 'miss left', right: 'miss right' }[shot.call]}`;
   $('rCall').style.color = shot.scored ? 'var(--in)' : 'var(--out)';
   const { win, setup } = shot;
   const dGhost = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]) - 2 * R;
@@ -825,9 +826,9 @@ function sideBetButtons() {
   const { setup, theta } = shot;
   const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
   if (isStraight(shot)) {
-    // left button = aim too far left, right button = aim too far right
-    $('bThin').textContent = 'Aim too left'; $('bThin').dataset.call = 'left'; $('bThin').style.order = 1;
-    $('bThick').textContent = 'Aim too right'; $('bThick').dataset.call = 'right'; $('bThick').style.order = 3;
+    // left button = object ball misses left, right button = misses right
+    $('bThin').textContent = 'Miss left'; $('bThin').dataset.call = 'left'; $('bThin').style.order = 1;
+    $('bThick').textContent = 'Miss right'; $('bThick').dataset.call = 'right'; $('bThick').style.order = 3;
   } else {
     const thickLeft = Math.sin(thC - theta) > 0;
     $('bThin').textContent = 'Too thin'; $('bThin').dataset.call = 'thin';
