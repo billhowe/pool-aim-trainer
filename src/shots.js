@@ -104,11 +104,11 @@ export function generateShot(table, rand, opts = {}) {
     if (pk.kind === 'side' && Math.abs(u[0] * pk.u[0] + u[1] * pk.u[1]) < 0.55) continue;
     const ghost = [ob[0] - 2 * R * u[0], ob[1] - 2 * R * u[1]];
     const cut = (rand() * 62) * DEG * (rand() < 0.5 ? -1 : 1);
-    // About 30% of shots are deliberate draw shots: low tip, firm, short.
+    // About 20% of shots are deliberate draw shots: low tip, firm, short.
     // Draw wears off quickly under sliding friction (it is gone after
     // roughly 12/7 of the slip distance), so it only survives to the object
     // ball on short, firm shots, as on a real table.
-    const drawShot = rand() < 0.3;
+    const drawShot = rand() < 0.2;
     const dHi = drawShot ? Math.min(0.75, diff.dist[1]) : diff.dist[1];
     const dist = diff.dist[0] + rand() * (dHi - diff.dist[0]);
     const ang = Math.atan2(u[1], u[0]) + cut;
@@ -128,7 +128,13 @@ export function generateShot(table, rand, opts = {}) {
     } else {
       b = (rand() - 0.5) * 0.8;
     }
-    const V0 = drawShot ? 1.1 + rand() * 0.9 : 0.4 + rand() * 1.6; // cue stick speed, m/s (cue ball ~0.6-3.0 m/s)
+    // Cue ball speed, using Dr. Dave's categories: slow 0.45-0.9, medium
+    // 0.9-1.9, fast 1.9-3.2 m/s. 45% slow, 40% medium, 15% fast;
+    // draw shots are medium to medium-fast. The stick speed is backed out of the
+    // impact model for this tip position.
+    const sr = rand();
+    const vCB = drawShot ? 1.3 + rand() * 0.9
+      : sr < 0.45 ? 0.5 + rand() * 0.4 : sr < 0.85 ? 0.9 + rand() * 0.7 : 1.9 + rand() * 0.7;
     let el = (2 + rand() * 4) * DEG; // cue elevation, typical 2-6 degrees
     // If the cue ball is near a rail behind the shot, the butt must clear
     // the rail, so raise the elevation as a player would (this adds swerve).
@@ -147,6 +153,17 @@ export function generateShot(table, rand, opts = {}) {
     // pocket opening. Only used to skip hopeless candidates.
     const estMm = (0.05 * 2 * R / dP / Math.max(0.3, Math.cos(cut))) * 1000;
     if (estMm < 0.5 * diff.minWin) continue;
+    // Cheap reach check: will the object ball plausibly get to the pocket?
+    // (rolling losses only, with 5/7 lost to slide-to-roll after the hit)
+    {
+      const muG = P.muR * P.g;
+      const vArr2 = (5 / 7 * vCB) ** 2 - 2 * muG * dist;
+      if (vArr2 <= 0) continue;
+      const vOb = 5 / 7 * Math.sqrt(vArr2) * Math.cos(cut);
+      if (vOb * vOb < 2 * muG * dP * 1.15) continue;
+    }
+    const probe = makeBall(0, 0, 0);
+    const V0 = vCB / strike(probe, { theta: 0, a, b, V0: 1, el }, P).speed;
     const setup = { cb, ob, pocket, a, b, V0, el, cut: cut / DEG, drawShot };
     // Cue direction aimed at the ghost ball centre, ignoring squirt/throw/swerve
     const theta0 = Math.atan2(ghost[1] - cb[1], ghost[0] - cb[0]);

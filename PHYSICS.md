@@ -147,11 +147,21 @@ once corrected for e and throw (82.9° vs 83.0° predicted).
 These are outside Shepard's scope. They use an impulse model in the style of
 Han (2005), "Dynamics in carom and three cushion billiards", *J. Mech. Sci.
 Tech.* 19(4). The nose touches the ball at height h = 0.635·2R, above the
-centre. The normal impulse is −(1 + e_c) m vn. Friction acts against the slip
-at that contact point, with a stick limit computed from the full 3-D
-effective mass 1/m + |r × t|²/I. Because the contact is above the centre, a
-rail changes the ball's spin, not only its speed. The parameters are
-e_c = 0.85 and μ_c = 0.2, the Han/pooltool defaults.
+centre. Friction (μ_c = 0.2) acts against the slip at that contact point,
+with a stick limit computed from the full 3-D effective mass
+1/m + |r × t|²/I. Because the contact is above the centre, a rail changes the
+ball's spin, not only its speed.
+
+Restitution depends on speed and comes from high-speed video measurements:
+Mathavan, Jackson, Parkin & Alciatore,
+"[Application of high-speed imaging to determine the dynamics of billiards](https://drdavepoolinfo.com//physics_articles/ajp_09_hsv_article.pdf)",
+*Am. J. Phys.* 77 (2009). They fit the rebound speed as
+−0.0877 v² + 1.131 v − 0.0953 (m/s, valid for 0.28–3.5 m/s). Below 0.5 m/s
+they report e ≈ 0.91. So e is about 0.91 when slow, 0.95 at 1 m/s, 0.91 at
+2 m/s and 0.84 at 3 m/s. Each table preset scales this curve by eK.
+
+The same paper measured rolling deceleration of 0.124–0.126 m/s²
+(μ_roll ≈ 0.0128, table speed ≈ 78) and sliding μ of 0.18–0.25.
 
 The pocket facings are straight segments at the WPA facing angle. The jaw
 points are point contacts, so balls rattle and get rejected by the same
@@ -186,7 +196,11 @@ The simulation uses fixed 0.2 ms steps:
 Each shot is built in four steps:
 
 1. Pick a random pocket, object-ball spot, cut angle, distance, tip offset
-   (within the 0.5 R miscue limit) and speed.
+   (within the 0.5 R miscue limit) and cue-ball speed. Speeds use Dr. Dave's
+   [categories](https://drdavepoolinfo.com/faq/speed/typical/): 45 % slow
+   (0.5–0.9 m/s), 40 % medium (0.9–1.6), 15 % fast (1.9–2.6). About 20 % of
+   shots are short draw shots at 1.3–2.2 m/s. Shots too soft for the object
+   ball to reach the pocket are skipped.
 2. Sweep the cue direction outward from the ghost-ball line, running the full
    simulation at each step, until a make is found. Then bisect both edges to
    about 0.001°. Window probes stop early when the object ball hits a rail,
@@ -202,13 +216,13 @@ Each shot is built in four steps:
 Each shot is played on one of five presets (random by default, fixed in
 Settings). The overlay names the preset and shows its real parameters.
 
-| Preset | Table speed 1/μ_eff | Lag time, one length | Rail e | Sliding μs | Ball friction × | Table |
+| Preset | Table speed 1/μ_eff | Lag time, one length | Rail e (scale on measured curve) | Sliding μs | Ball friction × | Table |
 |---|---|---|---|---|---|---|
-| Fast: new tournament worsted | 88 | 6.7 s | 0.85 | 0.20 | 1.0 | 9 ft |
-| Standard: broken-in worsted | 70 | 6.0 s | 0.82 | 0.20 | 1.0 | 9 ft |
-| Slow: old cloth, humid | 56 | 5.3 s | 0.76 | 0.22 | 1.15 | 9 ft |
-| Dirty balls | 66 | 5.8 s | 0.82 | 0.20 | 1.6 | 9 ft |
-| Bar box: napped wool, 7 ft | 46 | 4.2 s | 0.78 | 0.25 | 1.2 | 7 ft (78 × 39 in) |
+| Fast: new tournament worsted | 88 | 6.7 s | ×1.00 | 0.20 | 1.0 | 9 ft |
+| Standard: broken-in worsted | 70 | 6.0 s | ×0.97 | 0.20 | 1.0 | 9 ft |
+| Slow: old cloth, humid | 56 | 5.3 s | ×0.90 | 0.22 | 1.15 | 9 ft |
+| Dirty balls | 66 | 5.8 s | ×0.97 | 0.20 | 1.6 | 9 ft |
+| Bar box: napped wool, 7 ft | 46 | 4.2 s | ×0.92 | 0.25 | 1.2 | 7 ft (78 × 39 in) |
 
 "Table speed" is Shepard's measure (P1.5): 1/μ_eff, where μ_eff g is the
 rolling deceleration. "Lag time" is how long a ball takes to roll exactly one
@@ -220,8 +234,9 @@ table length and stop: t = √(2d / μ_eff g).
   presets span 1/88 to 1/46. They were slowed after play-testing found that
   1/97 felt far too fast, so the slower presets sit beyond the quoted range.
   Treat them as tuned estimates, not measurements of particular cloths.
-- *Rail restitution:* measurements (Mathavan 2010) put it at about 0.7–0.9,
-  and it drops on older rails.
+- *Rail restitution:* the measured curve in section 5 is the base. Dr. Dave
+  lists the overall range as 0.6–0.9, and the scales for tired rails are
+  estimates.
 - *Ball friction multiplier:* Alciatore reports that dirty or chalk-smudged
   balls throw noticeably more than clean polished balls. No published fit
   exists for this, so the multipliers are estimates.
@@ -240,10 +255,5 @@ Some faint visual cues go with the presets:
 
 - Ball–cloth friction during the cue impact is ignored, and so is the ball's
   hop on an elevated stroke. Alciatore shows both are small below about 20°.
-- Cushion restitution is constant. Measurements (Mathavan 2010) show it
-  falling slowly with speed.
 - Throw uses a single impulse for the whole contact. Alciatore's TP A-14 uses
   the same simplification.
-- Cloth and ball condition (clean or dirty balls, new or worn cloth) change
-  μ, throw and table speed. The values above describe a typical clean
-  tournament setup.

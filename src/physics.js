@@ -27,7 +27,7 @@ export const DEFAULTS = {
   muBBShepard: 0.0556,       // Shepard P1.6 frozen-ball test
   bbA: 9.951e-3, bbB: 0.108, bbC: 1.088, // Alciatore TP A-14 fit to Marlow data
   eBB: 0.95,                 // ball-ball restitution (measured: 0.92-0.98)
-  eC: 0.85,                  // cushion restitution (Han 2005; pooltool default)
+  eK: 1.0,                   // cushion restitution scale on the measured e(v) curve (see railE)
   muC: 0.2,                  // cushion friction (Han 2005)
   hC: 0.635 * 2.25 * IN,     // cushion nose height (WPA: 63.5% of ball diameter)
   L: 100 * IN,               // 9 ft table playing area 100 x 50 in
@@ -48,20 +48,31 @@ export const DEFAULTS = {
 // PHYSICS.md section 9 for where the numbers come from and how firm they are.
 // tableSpeed is Shepard's 1/mu_eff (P1.5): higher is faster.
 export const CONDITIONS = {
-  fast: { name: 'Fast', desc: 'New tournament worsted cloth, clean balls', size: 9, tableSpeed: 88, muS: 0.20, eC: 0.85, throwK: 1.0 },
-  standard: { name: 'Standard', desc: 'Broken-in worsted cloth, clean balls', size: 9, tableSpeed: 70, muS: 0.20, eC: 0.82, throwK: 1.0 },
-  slow: { name: 'Slow', desc: 'Older cloth on a humid night, tired rails', size: 9, tableSpeed: 56, muS: 0.22, eC: 0.76, throwK: 1.15 },
-  dirty: { name: 'Dirty balls', desc: 'Standard cloth, balls not cleaned, chalk smudges', size: 9, tableSpeed: 66, muS: 0.20, eC: 0.82, throwK: 1.6 },
-  bar: { name: 'Bar box', desc: '7 ft coin-op table, napped wool cloth', size: 7, tableSpeed: 46, muS: 0.25, eC: 0.78, throwK: 1.2 },
+  fast: { name: 'Fast', desc: 'New tournament worsted cloth, clean balls', size: 9, tableSpeed: 88, muS: 0.20, eK: 1.0, throwK: 1.0 },
+  standard: { name: 'Standard', desc: 'Broken-in worsted cloth, clean balls', size: 9, tableSpeed: 70, muS: 0.20, eK: 0.97, throwK: 1.0 },
+  slow: { name: 'Slow', desc: 'Older cloth on a humid night, tired rails', size: 9, tableSpeed: 56, muS: 0.22, eK: 0.9, throwK: 1.15 },
+  dirty: { name: 'Dirty balls', desc: 'Standard cloth, balls not cleaned, chalk smudges', size: 9, tableSpeed: 66, muS: 0.20, eK: 0.97, throwK: 1.6 },
+  bar: { name: 'Bar box', desc: '7 ft coin-op table, napped wool cloth', size: 7, tableSpeed: 46, muS: 0.25, eK: 0.92, throwK: 1.2 },
 };
 
 export function applyConditions(base, key) {
   const c = CONDITIONS[key] || CONDITIONS.standard;
   const IN = 0.0254;
-  const P = { ...base, muR: 1 / c.tableSpeed, muS: c.muS, eC: c.eC, throwK: c.throwK };
+  const P = { ...base, muR: 1 / c.tableSpeed, muS: c.muS, eK: c.eK, throwK: c.throwK };
   if (c.size === 7) { P.L = 78 * IN; P.W = 39 * IN; } else { P.L = 100 * IN; P.W = 50 * IN; }
   P.cond = key;
   return P;
+}
+
+// Cushion restitution vs incident normal speed, from the high-speed-video
+// measurements of Mathavan, Jackson & Parkin with Alciatore (Am. J. Phys.
+// 77, 2009): rebound = -0.0877 v^2 + 1.131 v - 0.0953 (m/s), over 0.28-3.5
+// m/s; below 0.5 m/s they report a slope of about 0.91 (stiff cushion).
+// eK scales it for livelier or deader rails.
+export function railE(vn, P) {
+  const v = Math.abs(vn);
+  const e = v < 0.5 ? 0.91 : (-0.0877 * v * v + 1.131 * v - 0.0953) / v;
+  return Math.min(0.95, Math.max(0.5, e * (P.eK ?? 1)));
 }
 
 // Time for a rolling ball to travel exactly one table length (cushion to
@@ -307,7 +318,7 @@ export function resolveCushion(b, nx, ny, P) {
   const r = [-nx * rh, -ny * rh, dz];
   const N = r.map((x) => -x / R); // contact normal, into the ball
   const n3 = [nx, ny, 0];
-  const Jn = -(1 + P.eC) * m * vn; // horizontal normal impulse
+  const Jn = -(1 + railE(vn, P)) * m * vn; // horizontal normal impulse
   const c = [b.v[0], b.v[1], 0].map((x, k) => x + cross(b.w, r)[k]);
   const cn = dot(c, N);
   const ct = c.map((x, k) => x - cn * N[k]);

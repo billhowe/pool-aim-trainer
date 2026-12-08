@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { DEFAULTS, CONDITIONS, applyConditions, lagTime, buildTable, makeBall, strike } from './physics.js';
+import { DEFAULTS, CONDITIONS, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -74,7 +74,7 @@ function feltTexture(base, style = 'clean') {
   return t;
 }
 const CLOTHS = [
-  { name: 'green', c: '#1d6b46' }, { name: 'tournament blue', c: '#1f5c9e' }, { name: 'burgundy', c: '#6b1f2b' },
+  { name: 'green', c: '#1d6b46' }, { name: 'tournament blue', c: '#1f5c9e' }, { name: 'burgundy', c: '#4a1420' },
   { name: 'steel grey', c: '#3a444c' }, { name: 'teal', c: '#146a6c' }, { name: 'olive', c: '#56602a' },
 ];
 const shade = (hex, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
@@ -369,7 +369,8 @@ function drawMap(shot, trails) {
   ballAt(shot.setup.cb, '#f6f4ee');
 }
 
-function powerWord(v) { return v < 1.5 ? 'Soft' : v < 2.5 ? 'Medium' : v < 3.5 ? 'Firm' : 'Hard'; }
+// Dr. Dave's speed categories (drdavepoolinfo.com/faq/speed/typical)
+function powerWord(v) { return v < 0.45 ? 'Soft touch' : v < 0.9 ? 'Slow' : v < 1.9 ? 'Medium' : v < 3.2 ? 'Fast' : 'Power'; }
 
 // ------------------------------------------------------------------ camera rig
 let rig = null; // { eye, fwd, baseYaw, basePitch }
@@ -377,7 +378,7 @@ let look = { yaw: 0, pitch: 0 };
 function setCamera() {
   if (!rig) return;
   const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-  const hf = 72 * DEG;
+  const hf = 62 * DEG;
   camera.fov = Math.min(88, Math.max(42, 2 * Math.atan(Math.tan(hf / 2) / aspect) / DEG));
   camera.aspect = aspect; camera.updateProjectionMatrix();
   camera.position.set(...rig.eye);
@@ -452,7 +453,7 @@ function showShot(s) {
   const C = CONDITIONS[s.cond];
   $('cName').textContent = C.name;
   $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table');
-  $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${C.eC.toFixed(2)} · sliding μ ${C.muS.toFixed(2)} · ball friction ×${C.throwK.toFixed(2)}`;
+  $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${C.throwK.toFixed(2)}`;
   shot.num = 1 + Math.floor(Math.random() * 15);
   const cloth = CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
   shot.clothName = cloth.name;
@@ -486,7 +487,7 @@ function showShot(s) {
   const probe = makeBall(0, 0, 0);
   const info = strike(probe, { theta: 0, a: setup.a, b: setup.b, V0: setup.V0, el: setup.el }, P);
   shot.cbSpeed = info.speed;
-  $('pwFill').style.height = `${Math.min(100, (info.speed / 5.2) * 100)}%`;
+  $('pwFill').style.height = `${Math.min(100, (info.speed / 4.5) * 100)}%`;
   $('pwWord').textContent = powerWord(info.speed);
   $('pwNum').textContent = `${info.speed.toFixed(1)} m/s · cue up ${(setup.el / DEG).toFixed(0)}°`;
   // map orientation: rotate so the shot direction is closest to "up"
@@ -569,7 +570,7 @@ function finish() {
     items.push(`Cue ball reached the object ball at ${ev.speed1.toFixed(1)} m/s with ${kind}.`);
   }
   if (ev) items.push(`Throw at contact ${ev.throwDeg.toFixed(1)}° (ball-ball friction μ ${ev.mu.toFixed(3)}${ev.stuck ? ', contact gripped' : ''}).`);
-  items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rails e ${P.eC.toFixed(2)}.`);
+  items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rail e ${railE(1, P).toFixed(2)} at 1 m/s.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
   if (shot.outcome.obPocket >= 0 && !made) items.push('The object ball dropped in a different pocket.');
   $('rList').innerHTML = items.map((t) => `<li>${t}</li>`).join('');
