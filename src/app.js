@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { logShot, renderReport, clearLog } from './patterns.js';
 import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -668,6 +669,16 @@ function finish() {
     score.total++; if (right) { score.right++; score.streak++; score.best = Math.max(score.best, score.streak); } else score.streak = 0;
     store.set('score', score);
     shot.scored = right;
+    const { setup: su, theta: th } = shot;
+    const thO = Math.atan2(su.ob[1] - su.cb[1], su.ob[0] - su.cb[0]);
+    const cutSign = Math.sign(Math.sin(thO - th)); // +1: object ball goes left
+    logShot({
+      t: Date.now(), call: shot.call, truth: truth(shot), right,
+      cut: Math.abs(su.cut), dist: Math.hypot(su.ob[0] - su.cb[0], su.ob[1] - su.cb[1]),
+      speed: shot.cbSpeed, speedWord: powerWord(shot.cbSpeed), a: su.a, b: su.b, el: su.el / DEG,
+      inside: su.a * cutSign < 0, cond: shot.cond, condName: CONDITIONS[shot.cond].name,
+      shaft: shaftKey(shot.shaft), shaftName: SHAFTS[shaftKey(shot.shaft)].name, difficulty: settings.difficulty,
+    });
   }
   renderScore();
   drawMap(shot, shot.outcome.sim.frames);
@@ -838,6 +849,13 @@ function sideBetButtons() {
   }
   $('bIn').style.order = 2; $('bOut').style.order = 2;
 }
+function openReport() { renderReport($('repBody')); $('rep').style.display = 'block'; }
+if ($('rep')) {
+  $('bPat').onclick = openReport;
+  $('patLink').onclick = (e) => { e.preventDefault(); $('settings').style.display = 'none'; openReport(); };
+  $('repClose').onclick = () => { $('rep').style.display = 'none'; };
+  $('repClear').onclick = () => { if ($('repClear').dataset.armed) { clearLog(); delete $('repClear').dataset.armed; $('repClear').textContent = 'Clear history'; openReport(); } else { $('repClear').dataset.armed = '1'; $('repClear').textContent = 'Tap again to clear'; } };
+}
 $('bThin').onclick = () => bet($('bThin').dataset.call || 'thin');
 $('bThick').onclick = () => bet($('bThick').dataset.call || 'thick');
 for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
@@ -857,7 +875,7 @@ window.addEventListener('keydown', (e) => {
   }
   else if (phase === 'done' && (k === ' ' || k === 'enter')) { e.preventDefault(); newShot(); }
   else if (k === 'r') { look = { yaw: 0, pitch: 0 }; setCamera(); }
-  else if (k === 'escape') $('settings').style.display = 'none';
+  else if (k === 'escape') { $('settings').style.display = 'none'; if ($('rep')) $('rep').style.display = 'none'; }
 });
 
 renderScore();

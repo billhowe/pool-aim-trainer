@@ -60,6 +60,16 @@ button:hover{background:rgba(255,255,255,.16)}
 #res .call{font:600 18px/1 'Barlow Condensed',sans-serif}
 #res ul{margin:8px 0 10px;padding-left:18px;font-size:15px;color:#dfe6df}
 #res li{margin:2px 0}
+#rep{left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto;padding:14px 16px;display:none;z-index:30;font-size:14px}
+#rep .rhead{display:flex;justify-content:space-between;align-items:center;font:600 22px 'Barlow Condensed',sans-serif;margin-bottom:6px}
+#rep .rhead button{min-height:36px;font-size:14px}
+#rep h4{margin:12px 0 4px;font:600 16px 'Barlow Condensed',sans-serif;color:var(--chalk)}
+#rep table{width:100%;border-collapse:collapse}
+#rep td,#rep th{padding:3px 6px;text-align:right;border-bottom:1px solid var(--line)}
+#rep td:first-child,#rep th:first-child{text-align:left}
+#rep tr.sig td{color:#ffd27a}
+#rep .mute{color:var(--mute);font-size:12.5px}
+#rep .find li{margin:3px 0}
 #res .row{display:flex;gap:10px;flex-wrap:wrap}
 #res .row button:first-child{background:var(--chalk);color:#06131f;border-color:var(--chalk)}
 #status{left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;display:none;font:600 18px 'Barlow Condensed',sans-serif}
@@ -120,6 +130,7 @@ button:hover{background:rgba(255,255,255,.16)}
   <label><span class="lab">Replay speed</span>
     <select id="optSpeed"><option value="1" selected>Real time</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select></label>
   <p>Drag the view to look around; the aim does not move. Double-click or press R to recentre.</p>
+  <p><a href="#" id="patLink">Your patterns</a>: where your calls go wrong</p>
   <p><a href="about.html">About</a> this trainer and its physics sources</p>
   <button id="resetScore">Reset score</button>
 </div>
@@ -154,8 +165,13 @@ button:hover{background:rgba(255,255,255,.16)}
 <div id="res" class="hud card" aria-live="polite">
   <div class="head"><span class="verdict" id="rVerdict"></span><span class="call" id="rCall"></span></div>
   <ul id="rList"></ul>
-  <div class="row"><button id="bNext">Next shot</button><button id="bReplay">Replay</button></div>
+  <div class="row"><button id="bNext">Next shot</button><button id="bReplay">Replay</button><button id="bPat">Your patterns</button></div>
   <div class="keys" id="keysLine">Keys: → or Y = it goes, ← or N = it misses, Space = next, R = recentre view</div>
+</div>
+
+<div id="rep" class="hud card" role="dialog" aria-label="Your patterns">
+  <div class="rhead"><b>Your patterns</b><span><button id="repClear">Clear history</button> <button id="repClose" aria-label="Close">✕</button></span></div>
+  <div id="repBody"></div>
 </div>
 
 <div id="status" class="hud card">Setting up a shot…</div>

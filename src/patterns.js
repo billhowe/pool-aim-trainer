@@ -1,0 +1,112 @@
+// Shot log and pattern report. Every called shot is stored in localStorage
+// with its features and the outcome, and the report groups them to find
+// systematic misjudgements ("you lean thick on thin cuts").
+//
+// Bias: thin/left = -1, in = 0, thick/right = +1, and bias = truth - call.
+// Positive bias means you accepted aims that were too thick, or rejected good
+// aims as too thin: your eye leans thick, so in play you would tend to miss
+// thick. Calls that say nothing about side (a plain "miss", or a miss with no
+// side) are left out of the bias but still count for accuracy.
+
+const KEY = 'pat.log';
+const MAX = 3000;
+
+export function loadLog() {
+  try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
+}
+export function logShot(e) {
+  const log = loadLog();
+  log.push(e);
+  while (log.length > MAX) log.shift();
+  try { localStorage.setItem(KEY, JSON.stringify(log)); } catch { /* storage full or blocked */ }
+}
+export function clearLog() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
+
+const ORD = { thin: -1, left: -1, in: 0, thick: 1, right: 1 };
+function biasOf(e) {
+  const t = ORD[e.truth], c = ORD[e.call];
+  if (e.call === 'miss' || e.truth === 'miss') {
+    // two-button mode: "it goes" on a sided miss still tells the side
+    if (e.call === 'in' && t != null && e.truth !== 'in') return t;
+    return null;
+  }
+  if (t == null || c == null) return null;
+  return t - c;
+}
+
+const GROUPS = [
+  ['Cut angle', (e) => (e.cut < 3 ? 'Straight in (under 3°)' : e.cut < 15 ? 'Small cut (3–15°)' : e.cut < 35 ? 'Medium cut (15–35°)' : 'Thin cut (35° and up)')],
+  ['Distance, cue ball to object ball', (e) => (e.dist < 0.6 ? 'Short (under 0.6 m)' : e.dist < 1.2 ? 'Medium (0.6–1.2 m)' : 'Long (1.2 m and up)')],
+  ['Speed', (e) => e.speedWord],
+  ['Side spin', (e) => (Math.abs(e.a) < 0.1 ? 'No side spin' : e.inside ? 'Inside english' : 'Outside english')],
+  ['Top or bottom', (e) => (e.b < -0.15 ? 'Draw' : e.b > 0.15 ? 'Follow' : 'Centre (stun)')],
+  ['Table', (e) => e.condName],
+  ['Shaft', (e) => e.shaftName],
+];
+
+function stats(rows) {
+  const n = rows.length;
+  const right = rows.filter((e) => e.right).length;
+  const bs = rows.map(biasOf).filter((x) => x != null);
+  const m = bs.length ? bs.reduce((s, x) => s + x, 0) / bs.length : 0;
+  const sd = bs.length > 1 ? Math.sqrt(bs.reduce((s, x) => s + (x - m) ** 2, 0) / (bs.length - 1)) : 0;
+  const se = bs.length > 1 ? sd / Math.sqrt(bs.length) : Infinity;
+  const sig = bs.length >= 6 && Math.abs(m) >= 0.15 && Math.abs(m) > 2 * se;
+  return { n, right, nb: bs.length, m, se, sig };
+}
+
+const f2 = (x) => (x > 0 ? '+' : '') + x.toFixed(2);
+const ORDER = {
+  'Cut angle': ['Straight in (under 3°)', 'Small cut (3–15°)', 'Medium cut (15–35°)', 'Thin cut (35° and up)'],
+  'Distance, cue ball to object ball': ['Short (under 0.6 m)', 'Medium (0.6–1.2 m)', 'Long (1.2 m and up)'],
+  Speed: ['Soft touch', 'Slow', 'Medium', 'Fast', 'Power'],
+  'Side spin': ['No side spin', 'Inside english', 'Outside english'],
+  'Top or bottom': ['Draw', 'Centre (stun)', 'Follow'],
+};
+function leanWord(m, straight) {
+  if (straight) return m > 0 ? 'miss right' : 'miss left';
+  return m > 0 ? 'thick' : 'thin';
+}
+
+export function renderReport(el) {
+  const log = loadLog();
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  if (!log.length) {
+    el.innerHTML = '<p>No shots logged yet. Every shot you call from now on is recorded in this browser.</p>';
+    return;
+  }
+  const all = stats(log);
+  const findings = [];
+  const tables = [];
+  for (const [title, key] of GROUPS) {
+    const buckets = new Map();
+    for (const e of log) { const k = key(e); if (k == null) continue; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(e); }
+    const rows = [];
+    const order = ORDER[title] || [];
+    const keys = [...buckets.keys()].sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
+    for (const k of keys) {
+      const rs = buckets.get(k);
+      const s = stats(rs);
+      const rest = stats(log.filter((e) => !rs.includes(e)));
+      const straight = k.startsWith('Straight');
+      const lean = s.nb ? (Math.abs(s.m) < 0.05 ? 'none' : `${leanWord(s.m, straight)} ${Math.abs(s.m).toFixed(2)}`) : '–';
+      rows.push(`<tr${s.sig ? ' class="sig"' : ''}><td>${esc(k)}</td><td>${s.n}</td><td>${Math.round((100 * s.right) / s.n)}%</td><td>${lean}${s.sig ? ' ●' : ''}</td></tr>`);
+      // A finding is a group that differs from all your other shots, so one
+      // overall lean does not show up in every row. 2.5 sigma, because many
+      // groups are compared at once.
+      const seD = Math.hypot(s.se, rest.se);
+      const z = Number.isFinite(seD) && seD > 0 ? Math.abs(s.m - rest.m) / seD : 0;
+      if (s.nb >= 8 && rest.nb >= 8 && z > 2.5 && Math.abs(s.m) >= 0.15) {
+        findings.push({ z, text: `${esc(k)}: your eye leans <b>${leanWord(s.m, straight)}</b>, ${f2(s.m)} ± ${s.se.toFixed(2)} over ${s.nb} shots, against ${f2(rest.m)} on your other shots.` });
+      }
+    }
+    tables.push(`<h4>${esc(title)}</h4><table><tr><th></th><th>Shots</th><th>Right</th><th>Lean</th></tr>${rows.join('')}</table>`);
+  }
+  findings.sort((a, b) => b.z - a.z);
+  const overallLean = all.nb ? (all.sig ? `Overall your eye leans <b>${leanWord(all.m, false)}</b> (bias ${all.m > 0 ? '+' : ''}${all.m.toFixed(2)} ± ${all.se.toFixed(2)} over ${all.nb} shots).` : `No overall lean yet (bias ${all.m > 0 ? '+' : ''}${all.m.toFixed(2)} ± ${all.se.toFixed(2)}).`) : '';
+  el.innerHTML = `
+    <p><b>${all.n}</b> shots logged, <b>${Math.round((100 * all.right) / all.n)}%</b> called right. ${overallLean}</p>
+    ${findings.length ? `<ul class="find">${findings.slice(0, 6).map((f) => `<li>${f.text}</li>`).join('')}</ul>` : '<p class="mute">No group stands out from the rest yet. A group is listed here once it has at least 8 shots and its lean differs from your other shots by more than 2.5 times the uncertainty; expect that to take 50 to 100 shots.</p>'}
+    <p class="mute">Lean: average of −2 to +2 per shot. "Thick" means you accepted aims that were too thick or rejected good aims as too thin, so in play you would tend to miss thick. For straight-ins it is the side the object ball would miss. ● marks a lean more than twice its uncertainty.</p>
+    ${tables.join('')}`;
+}

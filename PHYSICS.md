@@ -295,6 +295,16 @@ Some faint visual cues go with the presets:
 - Dirty balls carry light grime and chalk marks and have a duller finish.
 - The cloth colour is random and has no physical effect.
 
+## Pattern report
+
+Every called shot is logged in the browser (localStorage, last 3,000 shots)
+with its cut, distance, speed, spin, table and shaft. Each call gets a lean:
+thin/left = −1, in = 0, thick/right = +1, lean = truth − call. A positive
+lean means you accepted aims that were too thick or rejected good ones as too
+thin. A group is listed as a finding when it has at least 8 shots and its
+mean lean differs from all other shots by more than 2.5 standard errors (a
+stricter bar than 2 because about 20 groups are compared at once).
+
 ## Known limitations
 
 - Ball–cloth friction during the cue impact is ignored, and so is the ball's
