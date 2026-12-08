@@ -39,20 +39,55 @@ scene.add(new THREE.HemisphereLight(0xfff4e0, 0x1a1410, 0.55));
 }
 
 // ------------------------------------------------------------------ table geometry
-function feltTexture(base) {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
+// Cloth texture. style: 'clean' (new worsted), 'dusty' (older cloth with a
+// little chalk dust), 'napped' (thick wool bar cloth: fuzzier, chalk marks).
+// The differences are deliberately faint.
+function feltTexture(base, style = 'clean') {
+  const S = 256;
+  const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
-  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
-  const img = g.getImageData(0, 0, 256, 256);
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
+  const img = g.getImageData(0, 0, S, S);
+  const amp = style === 'napped' ? 22 : style === 'dusty' ? 16 : 10;
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 14;
+    const n = (Math.random() - 0.5) * amp;
     img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
   }
   g.putImageData(img, 0, 0);
+  if (style === 'napped') { // short fibres
+    for (let i = 0; i < 900; i++) {
+      const x = Math.random() * S, y = Math.random() * S, a = Math.random() * 6.28;
+      g.strokeStyle = `rgba(255,255,255,${0.025 + Math.random() * 0.03})`; g.lineWidth = 0.7;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 3, y + Math.sin(a) * 3); g.stroke();
+    }
+  }
+  if (style !== 'clean') { // chalk dust specks
+    const n = style === 'napped' ? 60 : 30;
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = `rgba(150,200,255,${0.05 + Math.random() * 0.06})`;
+      g.beginPath(); g.arc(Math.random() * S, Math.random() * S, 0.6 + Math.random() * 1.4, 0, 7); g.fill();
+    }
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 12);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+const CLOTHS = [
+  { name: 'green', c: '#1d6b46' }, { name: 'tournament blue', c: '#1f5c9e' }, { name: 'burgundy', c: '#6b1f2b' },
+  { name: 'steel grey', c: '#3a444c' }, { name: 'teal', c: '#146a6c' }, { name: 'olive', c: '#56602a' },
+];
+const shade = (hex, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+let clothColor = CLOTHS[0].c, clothKey = '';
+function setCloth(color, style) {
+  const key = color + style;
+  if (key === clothKey) return;
+  clothKey = key; clothColor = color;
+  for (const [m, col] of [[clothMat, color], [cushMat, shade(color, 0.9)]]) {
+    if (m.map) m.map.dispose();
+    m.map = feltTexture(col, style); m.needsUpdate = true;
+  }
+  clothMat.roughness = style === 'napped' ? 1 : 0.95;
 }
 
 // Outline of a rectangle with circular notches (inward or outward) at the pockets.
@@ -96,7 +131,8 @@ const toPath = (pts) => { const s = new THREE.Path(); pts.forEach((p, i) => (i ?
 
 const BACK = 0.052; // cushion depth behind the nose line
 const RAIL = 0.13; // wood rail width
-const clothMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: feltTexture('#1d6b46'), roughness: 0.95 });
+const clothMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+const cushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
 let tableGroup = null, holes = [], cushionPolys = [], builtFor = null;
 function buildTableMeshes() {
   if (builtFor === `${L}x${W}`) return;
@@ -133,7 +169,7 @@ function buildTableMeshes() {
   // Cushions: one prism per rail section, nose line to back line, with the jaws.
   cushionPolys = [];
   {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: feltTexture('#1a6342'), roughness: 0.92 });
+    const mat = cushMat;
     const rails = TABLE.segs.filter((s) => s.kind === 'rail');
     const jaws = TABLE.segs.filter((s) => s.kind === 'jaw');
     const eq = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
@@ -191,13 +227,14 @@ function buildTableMeshes() {
   }
 
 }
+setCloth(CLOTHS[0].c, 'clean');
 buildTableMeshes();
 
 // ------------------------------------------------------------------ balls & cue
 const BALLS = [
   ['#f2c230', 1], ['#1f4fbf', 2], ['#d42a2a', 3], ['#5a2a8a', 4], ['#f07a18', 5], ['#1f7a3a', 6], ['#7a1f1f', 7], ['#151515', 8],
 ];
-function ballTexture(color, num, stripe) {
+function ballTexture(color, num, stripe, dirty) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d');
   g.fillStyle = stripe ? '#f4f1e8' : color; g.fillRect(0, 0, 512, 256);
@@ -216,6 +253,19 @@ function ballTexture(color, num, stripe) {
       g.save(); g.translate(x, y); g.scale(0.5, 1); g.beginPath(); g.arc(0, 0, 14, 0, 7); g.fill(); g.restore();
     }
   }
+  if (dirty) { // faint grime blotches and a couple of chalk marks
+    for (let i = 0; i < 26; i++) {
+      const x = Math.random() * 512, y = 30 + Math.random() * 196, r = 6 + Math.random() * 22;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(90,70,40,${0.06 + Math.random() * 0.06})`); gr.addColorStop(1, 'rgba(90,70,40,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    for (let i = 0; i < 3; i++) {
+      g.fillStyle = 'rgba(60,120,210,.22)';
+      g.save(); g.translate(Math.random() * 512, 40 + Math.random() * 176); g.scale(0.5, 1);
+      g.beginPath(); g.arc(0, 0, 3 + Math.random() * 3, 0, 7); g.fill(); g.restore();
+    }
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -226,6 +276,18 @@ const objBall = new THREE.Mesh(sphere, new THREE.MeshPhysicalMaterial({ roughnes
 for (const b of [cueBall, objBall]) { b.castShadow = true; b.receiveShadow = true; scene.add(b); }
 const objTextures = [];
 for (let n = 1; n <= 15; n++) { const [col] = BALLS[(n - 1) % 8]; objTextures.push(ballTexture(col, n, n > 8)); }
+const cueTex = { clean: cueBall.material.map, dirty: ballTexture('#fff', null, false, true) };
+function setBalls(num, dirty) {
+  if (objBall.material.map && objBall.material.map.userData.dirty) objBall.material.map.dispose();
+  const [col] = BALLS[(num - 1) % 8];
+  const t = dirty ? ballTexture(col, num, num > 8, true) : objTextures[num - 1];
+  if (dirty) t.userData.dirty = true;
+  objBall.material.map = t;
+  cueBall.material.map = dirty ? cueTex.dirty : cueTex.clean;
+  for (const m of [objBall.material, cueBall.material]) {
+    m.clearcoat = dirty ? 0.35 : 1; m.clearcoatRoughness = dirty ? 0.35 : 0.08; m.roughness = dirty ? 0.3 : 0.18; m.needsUpdate = true;
+  }
+}
 
 // Cue stick, built along +y then oriented. Tip at local origin.
 const cue = new THREE.Group();
@@ -281,8 +343,8 @@ function drawMap(shot, trails) {
   // table -> canvas: rotate by mapRot*90 around centre, y up
   g.translate(cw / 2, ch / 2); g.rotate(mapRot * Math.PI / 2); g.scale(s, -s); g.translate(-L / 2, -W / 2);
   g.fillStyle = '#4a2a17'; g.fillRect(-pad, -pad, L + 2 * pad, W + 2 * pad);
-  g.fillStyle = '#1d6b46'; g.fillRect(-BACK, -BACK, L + 2 * BACK, W + 2 * BACK);
-  g.fillStyle = '#165638';
+  g.fillStyle = clothColor; g.fillRect(-BACK, -BACK, L + 2 * BACK, W + 2 * BACK);
+  g.fillStyle = shade(clothColor, 0.82);
   for (const poly of cushionPolys) { g.beginPath(); poly.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.fill(); }
   TABLE.pockets.forEach((pk, i) => {
     g.fillStyle = '#050505'; g.beginPath(); g.arc(pk.hole.c[0], pk.hole.c[1], pk.hole.r * 0.8, 0, 7); g.fill();
@@ -392,7 +454,10 @@ function showShot(s) {
   $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table');
   $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${C.eC.toFixed(2)} · sliding μ ${C.muS.toFixed(2)} · ball friction ×${C.throwK.toFixed(2)}`;
   shot.num = 1 + Math.floor(Math.random() * 15);
-  objBall.material.map = objTextures[shot.num - 1]; objBall.material.needsUpdate = true;
+  const cloth = CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
+  shot.clothName = cloth.name;
+  setCloth(cloth.c, { slow: 'dusty', dirty: 'dusty', bar: 'napped' }[s.cond] || 'clean');
+  setBalls(shot.num, s.cond === 'dirty' || s.cond === 'bar');
   const { setup, theta } = s;
   cueBall.position.set(setup.cb[0], setup.cb[1], R); cueBall.quaternion.identity(); cueBall.visible = true;
   objBall.position.set(setup.ob[0], setup.ob[1], R);
@@ -494,6 +559,11 @@ function finish() {
   const ghostDeg = shot.ghostOffsetDeg;
   items.push(`Cut ${Math.abs(setup.cut).toFixed(0)}°. The window's centre sits ${Math.abs(ghostDeg).toFixed(2)}° (${mm(ghostDeg * DEG)} mm) ${ghostDeg * (thickIsLo ? 1 : -1) > 0 ? 'thinner' : 'thicker'} than the ghost-ball line to the pocket centre (throw, squirt, swerve and the pocket's shape combined).`);
   const ev = shot.outcome.sim.events.find((e) => e.type === 'ball');
+  if (ev && ev.roll1 != null) {
+    const r = ev.roll1;
+    const kind = r < -0.05 ? `draw (spin ratio ${r.toFixed(2)})` : r < 0.15 ? 'stun (almost no spin)' : r < 0.9 ? `partial follow (spin ratio ${r.toFixed(2)})` : 'natural roll';
+    items.push(`Cue ball reached the object ball at ${ev.speed1.toFixed(1)} m/s with ${kind}.`);
+  }
   if (ev) items.push(`Throw at contact ${ev.throwDeg.toFixed(1)}° (ball-ball friction μ ${ev.mu.toFixed(3)}${ev.stuck ? ', contact gripped' : ''}).`);
   items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rails e ${P.eC.toFixed(2)}.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');

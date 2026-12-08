@@ -104,7 +104,13 @@ export function generateShot(table, rand, opts = {}) {
     if (pk.kind === 'side' && Math.abs(u[0] * pk.u[0] + u[1] * pk.u[1]) < 0.55) continue;
     const ghost = [ob[0] - 2 * R * u[0], ob[1] - 2 * R * u[1]];
     const cut = (rand() * 62) * DEG * (rand() < 0.5 ? -1 : 1);
-    const dist = diff.dist[0] + rand() * (diff.dist[1] - diff.dist[0]);
+    // About 30% of shots are deliberate draw shots: low tip, firm, short.
+    // Draw wears off quickly under sliding friction (it is gone after
+    // roughly 12/7 of the slip distance), so it only survives to the object
+    // ball on short, firm shots, as on a real table.
+    const drawShot = rand() < 0.3;
+    const dHi = drawShot ? Math.min(0.75, diff.dist[1]) : diff.dist[1];
+    const dist = diff.dist[0] + rand() * (dHi - diff.dist[0]);
     const ang = Math.atan2(u[1], u[0]) + cut;
     const cb = [ghost[0] - dist * Math.cos(ang), ghost[1] - dist * Math.sin(ang)];
     const m = R + 0.03;
@@ -112,14 +118,17 @@ export function generateShot(table, rand, opts = {}) {
     if (Math.hypot(cb[0] - ob[0], cb[1] - ob[1]) < 4 * R) continue;
     // Tip position: inside the miscue limit (|offset| <= 0.5 R)
     let a = 0, b = 0;
-    if (opts.english !== false) {
+    if (drawShot) {
+      b = -(0.3 + rand() * 0.2);
+      a = opts.english !== false ? (rand() - 0.5) * 0.3 : 0;
+    } else if (opts.english !== false) {
       const r = 0.5 * Math.sqrt(rand()), t = rand() * 2 * Math.PI;
       a = r * Math.cos(t); b = r * Math.sin(t);
       if (rand() < 0.25) a = 0;
     } else {
       b = (rand() - 0.5) * 0.8;
     }
-    const V0 = 0.5 + rand() * 2.0; // cue stick speed, m/s (cue ball ~0.8-3.8 m/s)
+    const V0 = drawShot ? 1.1 + rand() * 0.9 : 0.4 + rand() * 1.6; // cue stick speed, m/s (cue ball ~0.6-3.0 m/s)
     let el = (2 + rand() * 4) * DEG; // cue elevation, typical 2-6 degrees
     // If the cue ball is near a rail behind the shot, the butt must clear
     // the rail, so raise the elevation as a player would (this adds swerve).
@@ -138,7 +147,7 @@ export function generateShot(table, rand, opts = {}) {
     // pocket opening. Only used to skip hopeless candidates.
     const estMm = (0.05 * 2 * R / dP / Math.max(0.3, Math.cos(cut))) * 1000;
     if (estMm < 0.5 * diff.minWin) continue;
-    const setup = { cb, ob, pocket, a, b, V0, el, cut: cut / DEG };
+    const setup = { cb, ob, pocket, a, b, V0, el, cut: cut / DEG, drawShot };
     // Cue direction aimed at the ghost ball centre, ignoring squirt/throw/swerve
     const theta0 = Math.atan2(ghost[1] - cb[1], ghost[0] - cb[0]);
     const win = makeWindow(table, setup, theta0);

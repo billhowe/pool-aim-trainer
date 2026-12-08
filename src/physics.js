@@ -48,11 +48,11 @@ export const DEFAULTS = {
 // PHYSICS.md section 9 for where the numbers come from and how firm they are.
 // tableSpeed is Shepard's 1/mu_eff (P1.5): higher is faster.
 export const CONDITIONS = {
-  fast: { name: 'Fast', desc: 'New tournament worsted cloth, clean balls', size: 9, tableSpeed: 100, muS: 0.20, eC: 0.85, throwK: 1.0 },
-  standard: { name: 'Standard', desc: 'Broken-in worsted cloth, clean balls', size: 9, tableSpeed: 78, muS: 0.20, eC: 0.82, throwK: 1.0 },
-  slow: { name: 'Slow', desc: 'Older cloth on a humid night, tired rails', size: 9, tableSpeed: 60, muS: 0.22, eC: 0.76, throwK: 1.15 },
-  dirty: { name: 'Dirty balls', desc: 'Standard cloth, balls not cleaned, chalk smudges', size: 9, tableSpeed: 74, muS: 0.20, eC: 0.82, throwK: 1.6 },
-  bar: { name: 'Bar box', desc: '7 ft coin-op table, napped wool cloth', size: 7, tableSpeed: 50, muS: 0.25, eC: 0.78, throwK: 1.2 },
+  fast: { name: 'Fast', desc: 'New tournament worsted cloth, clean balls', size: 9, tableSpeed: 88, muS: 0.20, eC: 0.85, throwK: 1.0 },
+  standard: { name: 'Standard', desc: 'Broken-in worsted cloth, clean balls', size: 9, tableSpeed: 70, muS: 0.20, eC: 0.82, throwK: 1.0 },
+  slow: { name: 'Slow', desc: 'Older cloth on a humid night, tired rails', size: 9, tableSpeed: 56, muS: 0.22, eC: 0.76, throwK: 1.15 },
+  dirty: { name: 'Dirty balls', desc: 'Standard cloth, balls not cleaned, chalk smudges', size: 9, tableSpeed: 66, muS: 0.20, eC: 0.82, throwK: 1.6 },
+  bar: { name: 'Bar box', desc: '7 ft coin-op table, napped wool cloth', size: 7, tableSpeed: 46, muS: 0.25, eC: 0.78, throwK: 1.2 },
 };
 
 export function applyConditions(base, key) {
@@ -377,7 +377,13 @@ export function simulate(table, balls, opts = {}) {
       tb = Math.max(0, Math.min(dt, tb));
       // move back
       for (const b of [b1, b2]) { b.p[0] -= b.v[0] * tb; b.p[1] -= b.v[1] * tb; }
+      // Cue ball spin state at contact, along its direction of travel:
+      // R*w_fwd / |v| = 1 natural roll, 0 stun, < 0 draw.
+      const sp1 = Math.hypot(b1.v[0], b1.v[1]);
+      const roll1 = sp1 > 1e-6 ? R * (b1.w[1] * b1.v[0] - b1.w[0] * b1.v[1]) / (sp1 * sp1) : 0;
+      const speed1 = sp1;
       const info = resolveBallBall(b1, b2, P);
+      if (info) { info.roll1 = roll1; info.speed1 = speed1; }
       for (const b of [b1, b2]) { b.p[0] += b.v[0] * tb; b.p[1] += b.v[1] * tb; }
       if (info) {
         events.push({ t, type: 'ball', a: b1.id, b: b2.id, p: [...b1.p], q: [...b2.p], ...info });
