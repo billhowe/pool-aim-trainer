@@ -808,6 +808,16 @@ function showShotState() {
   objBall.position.set(setup.ob[0], setup.ob[1], R); objBall.visible = true;
 }
 $('gear').onclick = () => { const s = $('settings'); s.style.display = s.style.display === 'block' ? 'none' : 'block'; };
+$('setClose').onclick = () => { $('settings').style.display = 'none'; };
+// Tapping or clicking anywhere outside an open panel closes it.
+document.addEventListener('pointerdown', (e) => {
+  for (const [id, opener] of [['settings', 'gear'], ['rep', 'bPat']]) {
+    const el = $(id);
+    if (!el || el.style.display !== 'block') continue;
+    if (el.contains(e.target) || $(opener)?.contains(e.target) || (id === 'rep' && $('patLink')?.contains(e.target))) continue;
+    el.style.display = 'none';
+  }
+}, true);
 const bindSel = (id, key, parse, fmt) => {
   const el = $(id); el.value = fmt(settings[key]);
   el.onchange = () => { settings[key] = parse(el.value); store.set('settings', settings); nextShot = null; };

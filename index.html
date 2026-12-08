@@ -73,8 +73,10 @@ button:hover{background:rgba(255,255,255,.16)}
 #res .row{display:flex;gap:10px;flex-wrap:wrap}
 #res .row button:first-child{background:var(--chalk);color:#06131f;border-color:var(--chalk)}
 #status{left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;display:none;font:600 18px 'Barlow Condensed',sans-serif}
-#settings{top:70px;left:max(12px,env(safe-area-inset-left));padding:14px;display:none;width:300px}
-#settings label{display:grid;gap:4px;margin-bottom:12px}
+#settings{top:70px;left:max(12px,env(safe-area-inset-left));padding:10px 14px 12px;display:none;width:300px;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;z-index:25}
+#settings .shead{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;margin:-10px -14px 8px;padding:8px 14px;background:rgba(12,20,16,.96);font:600 18px 'Barlow Condensed',sans-serif;z-index:1}
+#settings .shead button{min-height:34px;min-width:40px;font-size:15px}
+#settings label{display:grid;gap:3px;margin-bottom:9px}
 #settings select{width:100%;font-family:Barlow,sans-serif;font-size:16px;background:#14231c}
 #settings p{margin:0 0 10px;font-size:13px;color:var(--mute)}
 #settings a{color:var(--chalk)}
@@ -91,6 +93,7 @@ button:hover{background:rgba(255,255,255,.16)}
   #tip{width:72px;height:72px}
   .pw .big{font-size:16px}
   #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
+  #settings{top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px)}
   #top h1{display:none}
   .tg{font-size:13px;padding:0 8px}
   #top .stat:nth-of-type(2){display:none}
@@ -98,6 +101,7 @@ button:hover{background:rgba(255,255,255,.16)}
   #bet button{min-width:96px}
   #bet .q{display:none}
 }
+@media (max-height:520px){#settings{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);z-index:40}}
 @media (prefers-reduced-motion:reduce){.meter i{transition:none}}
 </style>
 </head>
@@ -115,6 +119,7 @@ button:hover{background:rgba(255,255,255,.16)}
 </div>
 
 <div id="settings" class="hud card" role="dialog" aria-label="Settings">
+  <div class="shead"><span>Settings</span><button id="setClose" aria-label="Close settings">✕</button></div>
   <label><span class="lab">Difficulty (how close shots sit to the pocket's edge)</span>
     <select id="optDiff"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label>
   <label><span class="lab">Side spin</span>
