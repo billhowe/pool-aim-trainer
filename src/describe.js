@@ -107,7 +107,7 @@ export async function init(app) {
     const { strike, makeBall } = await import('./physics.js');
     const probe = makeBall(0, 0, 0);
     setup.V0 = setup.speed / strike(probe, { theta: 0, a: setup.a, b: setup.b, V0: 1, el: setup.el }, DEFAULTS).speed;
-    const shot = await app.workerCall({ custom: { setup, aim }, settings: { model: app.settings.model, cond } });
+    const shot = await app.workerCall({ custom: { setup, aim }, settings: { model: app.settings.model, cond, shaft: app.settings.shaft } });
     go.disabled = false;
     if (!shot) { say('The simulation failed for that setup.', true); return; }
     shot.num = n;

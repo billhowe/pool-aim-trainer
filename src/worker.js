@@ -1,5 +1,5 @@
 // Generates shots off the main thread.
-import { DEFAULTS, buildTable, applyConditions } from './physics.js';
+import { DEFAULTS, buildTable, applyConditions, SHAFTS } from './physics.js';
 import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js';
 
 const DEG = Math.PI / 180;
@@ -38,7 +38,8 @@ function customShot(table, setup, aim) {
 
 self.onmessage = (e) => {
   const { id, settings, seed, custom } = e.data;
-  const P = applyConditions({ ...DEFAULTS, bbModel: settings.model }, settings.cond);
+  const shaft = SHAFTS[settings.shaft] ? settings.shaft : 'standard';
+  const P = applyConditions({ ...DEFAULTS, bbModel: settings.model, endMass: SHAFTS[shaft].endMass }, settings.cond);
   const table = buildTable(P);
   const t0 = performance.now();
   let shot;
@@ -52,6 +53,7 @@ self.onmessage = (e) => {
     shot.genMs = performance.now() - t0;
     shot.model = settings.model;
     shot.cond = settings.cond;
+    shot.shaft = shaft;
   }
   self.postMessage({ id, shot });
 };

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { DEFAULTS, CONDITIONS, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -15,7 +15,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, callSide: false }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, callSide: false, shaft: 'standard' }, store.get('settings', {}));
 const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
 
@@ -513,7 +513,7 @@ function workerCall(msg) {
 }
 function requestShot() {
   const seed = (Math.random() * 2 ** 32) >>> 0;
-  return workerCall({ seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond() } });
+  return workerCall({ seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond(), shaft: settings.shaft } });
 }
 let nextShot = null; // promise of the following shot
 let shot = null;
@@ -527,8 +527,12 @@ function placeCue(setup, theta, pull) {
   const up = new THREE.Vector3(Math.cos(theta) * Math.sin(el), Math.sin(theta) * Math.sin(el), Math.cos(el));
   const C = new THREE.Vector3(setup.cb[0], setup.cb[1], R);
   const Q = C.clone().addScaledVector(right, setup.a * R).addScaledVector(up, setup.b * R);
-  const c = R * Math.sqrt(Math.max(0, 1 - setup.a ** 2 - setup.b ** 2));
-  const tip = Q.clone().addScaledVector(d, -(c + pull));
+  // The tip is a dome of radius TIP_R touching the ball at Q, so the cue axis
+  // runs through the dome's centre, offset (R + TIP_R)/R times the contact
+  // offset: a real cue sits about 30% further off-centre than the contact point.
+  const n = Q.clone().sub(C).normalize();
+  const T = C.clone().addScaledVector(n, R + TIP_R);
+  const tip = T.addScaledVector(d, TIP_R - pull);
   cue.position.copy(tip);
   cue.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
   return { d, Q, tip };
@@ -536,7 +540,7 @@ function placeCue(setup, theta, pull) {
 
 function showShot(s) {
   shot = s;
-  P = applyConditions(DEFAULTS, s.cond);
+  P = applyConditions({ ...DEFAULTS, endMass: SHAFTS[s.shaft || 'standard'].endMass }, s.cond);
   TABLE = buildTable(P);
   L = P.L; W = P.W;
   buildTableMeshes();
@@ -590,6 +594,7 @@ function showShot(s) {
   phase = 'aim';
   updatePaths();
   $('bet').style.display = MODE === 'describe' ? 'none' : 'flex';
+  if (typeof sideBetButtons === 'function') sideBetButtons();
   $('res').style.display = 'none'; $('status').style.display = 'none';
   if (MODE === 'describe') $('shoot').style.display = 'flex';
 }
@@ -689,6 +694,8 @@ function finish() {
     const kind = r < -0.05 ? `draw (spin ratio ${r.toFixed(2)})` : r < 0.15 ? 'stun (almost no spin)' : r < 0.9 ? `partial follow (spin ratio ${r.toFixed(2)})` : 'natural roll';
     items.push(`Cue ball reached the object ball at ${ev.speed1.toFixed(1)} m/s with ${kind}.`);
   }
+  { const sq = strike(makeBall(0, 0, 0), { theta: 0, a: setup.a, b: setup.b, V0: setup.V0, el: setup.el }, P).squirtDeg;
+    if (Math.abs(setup.a) > 0.05) items.push(`Squirt ${Math.abs(sq).toFixed(1)}° (${SHAFTS[shot.shaft || 'standard'].name.toLowerCase()}); swerve from the ${(setup.el / DEG).toFixed(0)}° cue elevation then curves the cue ball back.`); }
   if (ev) items.push(`Throw at contact ${ev.throwDeg.toFixed(1)}° (ball-ball friction μ ${ev.mu.toFixed(3)}${ev.stuck ? ', contact gripped' : ''}).`);
   items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rail e ${railE(1, P).toFixed(2)} at 1 m/s.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
@@ -784,6 +791,7 @@ bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
+bindSel('optShaft', 'shaft', (v) => v, (v) => v);
 bindSel('optCall', 'callSide', (v) => v === 'side', (v) => (v ? 'side' : 'inout'));
 $('optCall').addEventListener('change', setBetButtons);
 function setBetButtons() {
@@ -795,6 +803,17 @@ function setBetButtons() {
     : 'Keys: → or Y = it goes, ← or N = it misses, Space = next, R = recentre view';
 }
 setBetButtons();
+// Put "too thick" on the side of the object ball's centre as the shooter sees
+// it (left of the cue line = counter-clockwise), "too thin" on the other.
+function sideBetButtons() {
+  if (!shot) return;
+  const { setup, theta } = shot;
+  const thC = Math.atan2(setup.ob[1] - setup.cb[1], setup.ob[0] - setup.cb[0]);
+  const thickLeft = Math.sin(thC - theta) > 0;
+  $('bThick').style.order = thickLeft ? 1 : 3;
+  $('bThin').style.order = thickLeft ? 3 : 1;
+  $('bIn').style.order = 2; $('bOut').style.order = 2;
+}
 $('bThin').onclick = () => bet('thin');
 $('bThick').onclick = () => bet('thick');
 for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {

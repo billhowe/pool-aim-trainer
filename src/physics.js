@@ -19,7 +19,7 @@ export const DEFAULTS = {
   m: 0.17,                   // ball mass, 6 oz (Shepard 1.x: 5.5-6.0 oz)
   M: 19 * 0.02835,           // cue mass, 19 oz (Shepard uses Ms/Mb = 3..4)
   eTip: 1.0,                 // Shepard 3.x: elastic tip impact
-  endMass: 0.0075,           // effective shaft end mass for squirt (Alciatore TP A-31)
+  endMass: 0.010,            // effective shaft end mass for squirt (Alciatore TP A-31); 10 g = standard shaft, ~10 in pivot
   muS: 0.2,                  // ball-cloth sliding friction (Marlow; Alciatore)
   muR: 0.0103,               // rolling resistance, Shepard's "table speed" 97 => 1/97
   spinDecel: 10.9,           // side-spin decay on cloth, rad/s^2 (Marlow ~10)
@@ -449,3 +449,14 @@ export function simulate(table, balls, opts = {}) {
   if (rec) snap();
   return { frames, events, t };
 }
+
+// Shaft squirt: effective end mass. Natural pivot length at one tip (13 mm)
+// of contact offset, from the end-mass formula: standard 10 g -> ~10 in,
+// low-deflection 7.5 g -> ~13 in. Published ranges: 8 in (high squirt) to
+// 14 in (low squirt) (Platinum Billiards, cited by Dr. Dave); "normal" shafts
+// 9-9.5 in, low-squirt 12-14 in (Dr. Dave's BHE/FHE page).
+export const SHAFTS = {
+  standard: { name: 'Standard shaft', endMass: 0.010 },
+  ld: { name: 'Low-deflection shaft', endMass: 0.0075 },
+};
+export const TIP_R = 0.00895; // dime-radius tip (17.9 mm dome); drawing only

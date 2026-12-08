@@ -120,7 +120,7 @@ function cutShot(cutDeg, bOffset, V0, model = 'measured') {
 {
   const b = makeBall(0, 0.5, 0.6);
   const r = strike(b, { theta: 0, a: 0.5, b: 0, V0: 2 }, P);
-  console.log(`INFO  Squirt at half-tip right english: ${r.squirtDeg.toFixed(2)}° (published range 1-3°)`);
+  console.log(`INFO  Squirt at maximum right english (contact offset R/2): ${r.squirtDeg.toFixed(2)}° (published range 1-3°)`);
 }
 // 9. Ball-ball throw vs cut angle table (slow, medium, fast stun)
 {
@@ -159,7 +159,7 @@ function cutShot(cutDeg, bOffset, V0, model = 'measured') {
     const sim = simulate(buildTable({ ...P, L: 4 }), [b], { tMax: 2, record: 0.01 });
     const f = sim.frames.find((fr) => fr.b[0].p[0] > 1.3) || sim.frames.at(-1);
     const straight = 0.635 + Math.tan(dir0) * (f.b[0].p[0] - 0.3);
-    console.log(`INFO  Half-tip right english, ${elDeg}° elevation, 1 m travel: squirt ${(dir0 / DEG).toFixed(2)}°, swerve offset ${((f.b[0].p[1] - straight) * 1000).toFixed(1)} mm`);
+    console.log(`INFO  Maximum right english (R/2), ${elDeg}° elevation, 1 m travel: squirt ${(dir0 / DEG).toFixed(2)}°, swerve offset ${((f.b[0].p[1] - straight) * 1000).toFixed(1)} mm`);
   }
 }
 console.log(fails ? `\n${fails} check(s) failed` : '\nAll checks passed');

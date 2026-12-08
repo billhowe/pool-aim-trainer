@@ -76,9 +76,14 @@ V_b = 2V₀ / (1 + m/M + (5/2)(b/R)²) and Rω/V_b = (5/2)(b/R) (both checked to
 
 **Elevation** tilts ω so that it has a component along the direction of
 travel. The cloth-friction law above then produces **swerve** (a curved
-path) with no extra model. Checked: half-tip english at 1.5 m/s and 5° gives
-36 mm of swerve over 1 m, which partly cancels the 42 mm of squirt. That
-partial cancellation is the known squirt/swerve interplay.
+path) with no extra model. Checked: maximum english (contact offset R/2) at 1.5 m/s
+and 5° gives 36 mm of swerve over 1 m, against about 55 mm of squirt. This
+is the known squirt/swerve interplay: Dr. Dave notes that effective squirt
+shrinks at slower speeds and longer distances, and that with an elevated cue
+swerve "can make effective squirt negative"
+([BHE/FHE page](https://www.engr.colostate.edu/~dga/pool/sidespin/bhe-fhe/)).
+So on soft shots with a typical 4-6° elevation, the trainer's cue often
+needs little net compensation; that is the physics, not a missing squirt.
 
 **Squirt** (cue-ball deflection from side english) is outside the Amateur
 Physics paper. It uses the shaft end-mass model that Shepard developed in his
@@ -89,8 +94,30 @@ The model also has an [FAQ page](https://drdavepoolinfo.com/faq/squirt/endmass/)
 
   tan ψ = (5/2)x√(1−x²) / (1 + m/m_e + (5/2)(1−x²)),  x = a
 
-The shaft end mass is m_e = 7.5 g, which gives 2.4° at half-tip english. The
-published range for ordinary and low-deflection shafts is 1–3°.
+x is the contact-point offset as a fraction of R. The shaft is a setting:
+
+| Shaft | m_e | Squirt at 13 mm contact offset | Natural pivot length | Butt shift, back hand 1.07 m behind the tip |
+|---|---|---|---|---|
+| Standard (default) | 10 g | 2.9° | 10.1 in | 2.1 in |
+| Low-deflection | 7.5 g | 2.3° | 13.0 in | 1.7 in |
+
+Published pivot lengths: 8 in (high squirt) to 14 in (low squirt) (Platinum
+Billiards, quoted in [Dr. Dave's pivot-length FAQ](https://drdavepoolinfo.com/?p=1997));
+"normal" shafts 9–9.5 in and low-squirt 12–14 in
+([BHE/FHE page](https://www.engr.colostate.edu/~dga/pool/sidespin/bhe-fhe/)).
+Before 2026-12-08 the trainer used 7.5 g for every shot, which is a
+low-deflection shaft.
+
+**Tip shape.** For a given contact point every tip shape gives the same spin
+([Dr. Dave](https://drdavepoolinfo.com/?p=2085)), and the squirt formula is
+in terms of the contact point too. Tip shape only changes where the cue axis
+must be to reach that contact point: the dome's centre is R + r from the
+ball's centre, so the axis offset is (R + r)/R times the contact offset. A
+dime radius (8.95 mm) gives ×1.31, a nickel (10.6 mm) ×1.37: at maximum
+english the axis sits 18.8 mm versus 19.6 mm off centre, under 1/32 in apart,
+matching Patrick Johnson's drawing on that page. The trainer draws a dime
+tip, so the cue you see sits where a real cue would. (Before 2026-12-08 the
+cue was drawn through the contact point, about 30% too close to centre.)
 
 e_tip = 1 is Shepard's elastic assumption. It only scales the power read-out,
 not the aim.
