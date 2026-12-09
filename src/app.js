@@ -16,7 +16,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, call3: true, shaft: 'wood' }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, call3: true, cue: 'random' }, store.get('settings', {}));
+// Cue type: 'random' (default) picks wood or carbon fiber 50/50 for each shot.
+const pickShaft = () => (settings.cue === 'random' || !settings.cue ? (Math.random() < 0.5 ? 'wood' : 'carbon') : shaftKey(settings.cue));
 const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
 
@@ -520,7 +522,7 @@ function workerCall(msg) {
 }
 function requestShot() {
   const seed = (Math.random() * 2 ** 32) >>> 0;
-  return workerCall({ seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond(), shaft: settings.shaft } });
+  return workerCall({ seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond(), shaft: pickShaft() } });
 }
 let nextShot = null; // promise of the following shot
 let shot = null;
@@ -554,7 +556,7 @@ function showShot(s) {
   buildTableMeshes();
   const C = CONDITIONS[s.cond];
   $('cName').textContent = C.name;
-  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table');
+  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table') + `. ${SHAFTS[shaftKey(s.shaft)].name}.`;
   $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${C.throwK.toFixed(2)}`;
   shot.num = s.num || 1 + Math.floor(Math.random() * 15);
   const cloth = CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
@@ -827,8 +829,7 @@ bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
-settings.shaft = shaftKey(settings.shaft);
-bindSel('optShaft', 'shaft', (v) => v, (v) => v);
+bindSel('optShaft', 'cue', (v) => v, (v) => v);
 bindSel('optCall', 'call3', (v) => v === 'side', (v) => (v ? 'side' : 'inout'));
 $('optCall').addEventListener('change', setBetButtons);
 function setBetButtons() {
@@ -892,6 +893,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js').then((m) => m.init({ workerCall, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js').then((m) => m.init({ workerCall, pickShaft, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, bet, showShot };
