@@ -3,7 +3,7 @@
 // to contact (they spread with squirt and swerve). From where each object ball
 // really sat, its path is drawn green (you called it right) or red (wrong).
 // Tap a path to pick out that shot; tap it again to clear.
-import { loadLog, GROUPS, ORDER } from './patterns.js?v=1536ead1d4';
+import { loadLog, GROUPS, ORDER } from './patterns.js?v=9cc4962358';
 
 const MAXN = 300; // most recent shots drawn
 const R = 0.028575;
@@ -54,7 +54,7 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     info.innerHTML = hint();
     draw();
   }
-  const hint = () => { if ($('treeFBtn')) { const k0 = Object.keys(fsel).length; $('treeFBtn').textContent = k0 ? `Filters (${k0})` : 'Filters'; } const n = items.filter((it) => pass(it.e, fsel)).length, k = Object.keys(fsel).length; return `<p class="mute">${k ? `${n} of ${items.length} shots match (${Object.entries(fsel).map(([t, v]) => `${t}: ${v}`).join(', ')}).` : `${items.length} shot${items.length === 1 ? '' : 's'}.`} Cue line straight up from the cue ball. White: cue ball to contact. Green: you called it right; red: wrong. Tap a path to see that shot.</p>`; };
+  const hint = () => { if ($('treeFBtn')) { const k0 = Object.keys(fsel).length; $('treeFBtn').textContent = k0 ? `Filters (${k0})` : 'Filters'; } const n = items.filter((it) => pass(it.e, fsel)).length, k = Object.keys(fsel).length; const sh = items.filter((it) => pass(it.e, fsel)), rt = sh.filter((it) => it.e.right).length, pc = sh.length ? Math.round((100 * rt) / sh.length) : 0; return `<p class="mute"><b class="tpct">${rt} of ${sh.length} right (${pc}%)</b> ${k ? `· ${n} of ${items.length} shots match ${Object.entries(fsel).map(([t, v]) => `${t}: ${v}`).join(', ')}.` : ''} Cue line straight up from the cue ball. White: cue ball to contact. Green: you called it right; red: wrong. Tap a path to see that shot.</p>`; };
 
   function fit() {
     const dpr = window.devicePixelRatio || 1;

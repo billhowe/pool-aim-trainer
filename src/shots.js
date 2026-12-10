@@ -1,6 +1,6 @@
 // Shot generation and make-window search. Every answer comes from running
 // the full simulation; nothing here decides make/miss geometrically.
-import { makeBall, strike, simulate } from './physics.js?v=1536ead1d4';
+import { makeBall, strike, simulate } from './physics.js?v=9cc4962358';
 
 const DEG = Math.PI / 180;
 
@@ -81,9 +81,9 @@ const DIFF = {
   // Makes sit [min,max] mm inside the nearer edge (capped at the centre),
   // misses sit [min,max] mm outside an edge.
   // dist: cue ball to ghost ball (m); dP: object ball to pocket max (m)
-  easy: { min: 5, max: 16, minWin: 7, dist: [0.25, 0.9], dP: 1.2 },
-  medium: { min: 2.5, max: 9, minWin: 4, dist: [0.3, 1.3], dP: 1.6 },
-  hard: { min: 0.5, max: 4, minWin: 2, dist: [0.3, 1.6], dP: 2.0 },
+  easy: { min: 5, max: 16, minWin: 7, dist: [0.25, 1.3], dP: 1.3 },
+  medium: { min: 2.5, max: 9, minWin: 4, dist: [0.3, 2.1], dP: 1.8 },
+  hard: { min: 0.5, max: 4, minWin: 2, dist: [0.3, 2.4], dP: 2.2 },
 };
 
 // Generate a random shot whose outcome is close to a coin flip.
@@ -95,7 +95,17 @@ export function generateShot(table, rand, opts = {}) {
     const pocket = Math.floor(rand() * 6);
     const pk = table.pockets[pocket];
     const tgt = pocketTarget(pk, P);
-    const ob = [0.12 + rand() * (L - 0.24), 0.12 + rand() * (W - 0.24)];
+    let ob = [0.12 + rand() * (L - 0.24), 0.12 + rand() * (W - 0.24)];
+    // About 1 shot in 10 (after the geometry checks): object ball frozen on a rail (0.5 mm off the cushion
+    // nose) or a few cm off it, as in real games.
+    let onRail = false;
+    if (rand() < 0.35) {
+      const gap = rand() < 0.6 ? 0.0005 : 0.01 + rand() * 0.04;
+      const side = Math.floor(rand() * 4);
+      if (side === 0) ob[1] = R + gap; else if (side === 1) ob[1] = W - R - gap;
+      else if (side === 2) ob[0] = R + gap; else ob[0] = L - R - gap;
+      onRail = true;
+    }
     const toP = [tgt[0] - ob[0], tgt[1] - ob[1]];
     const dP = Math.hypot(...toP);
     if (dP < 0.2 || dP > diff.dP) continue;
@@ -110,7 +120,7 @@ export function generateShot(table, rand, opts = {}) {
     // ball on short, firm shots, as on a real table.
     const drawShot = rand() < 0.2;
     const dHi = drawShot ? Math.min(0.75, diff.dist[1]) : diff.dist[1];
-    const dist = diff.dist[0] + rand() * (dHi - diff.dist[0]);
+    const dist = diff.dist[0] + Math.sqrt(rand()) * (dHi - diff.dist[0]); // sqrt: more long shots (many long ones do not fit the table)
     const ang = Math.atan2(u[1], u[0]) + cut;
     const cb = [ghost[0] - dist * Math.cos(ang), ghost[1] - dist * Math.sin(ang)];
     const m = R + 0.03;
@@ -133,8 +143,18 @@ export function generateShot(table, rand, opts = {}) {
     // draw shots are medium to medium-fast. The stick speed is backed out of the
     // impact model for this tip position.
     const sr = rand();
-    const vCB = drawShot ? 1.3 + rand() * 0.9
+    let vCB = drawShot ? 1.3 + rand() * 0.9
       : sr < 0.45 ? 0.5 + rand() * 0.4 : sr < 0.85 ? 0.9 + rand() * 0.7 : 1.9 + rand() * 0.7;
+    // A player hits harder when the object ball has far to go: if the drawn
+    // speed could not get the object ball to the pocket (rolling losses only,
+    // 5/7 kept through slide-to-roll), raise it to 1.15-1.5 times the minimum.
+    // Without this, long thin cuts were almost always rejected.
+    {
+      const muG = P.muR * P.g, cc = Math.max(0.2, Math.cos(cut));
+      const vNeed = Math.sqrt((2 * muG * dP * 1.15) / (cc * 5 / 7) ** 2 + 2 * muG * dist) * 7 / 5;
+      if (vCB < vNeed) vCB = vNeed * (1.15 + 0.35 * rand());
+      if (vCB > 3.6) continue;
+    }
     let el = (2 + rand() * 4) * DEG; // cue elevation, typical 2-6 degrees
     // If the cue ball is near a rail behind the shot, the butt must clear
     // the rail, so raise the elevation as a player would (this adds swerve).
@@ -164,7 +184,7 @@ export function generateShot(table, rand, opts = {}) {
     }
     const probe = makeBall(0, 0, 0);
     const V0 = vCB / strike(probe, { theta: 0, a, b, V0: 1, el }, P).speed;
-    const setup = { cb, ob, pocket, a, b, V0, el, cut: cut / DEG, drawShot };
+    const setup = { cb, ob, pocket, a, b, V0, el, cut: cut / DEG, drawShot, onRail };
     // Cue direction aimed at the ghost ball centre, ignoring squirt/throw/swerve
     const theta0 = Math.atan2(ghost[1] - cb[1], ghost[0] - cb[0]);
     const win = makeWindow(table, setup, theta0);

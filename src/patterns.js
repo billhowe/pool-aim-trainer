@@ -69,6 +69,8 @@ export const ORDER = {
   'Side spin': ['No side spin', 'Inside english', 'Outside english'],
   'Top or bottom': ['Draw', 'Centre (stun)', 'Follow'],
   Balls: ['Clean balls', 'Used balls', 'Dirty balls'],
+  Table: ['Fast', 'Standard', 'Slow', 'Bar box'], // by rolling friction, lowest first
+  Shaft: ['Wood shaft', 'Carbon-fiber shaft'],
 };
 // Plain-language tendency and the fix. A thick lean means your eye accepts
 // thick aims: you undercut, so the fix is to cut more. On near-straight shots
