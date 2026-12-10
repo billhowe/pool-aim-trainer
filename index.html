@@ -68,7 +68,7 @@ button:hover{background:rgba(255,255,255,.16)}
 #tree .rhead{display:flex;justify-content:space-between;align-items:center;font:600 22px 'Barlow Condensed',sans-serif;margin-bottom:6px;gap:8px}
 #tree .rhead button{min-height:36px;font-size:14px}
 #tree .tw{font:400 14px system-ui,sans-serif;color:var(--mute)}
-#treeCv{flex:1;min-height:0;width:100%;border-radius:8px;cursor:pointer;touch-action:manipulation}
+#treeFilt{display:none;flex-wrap:wrap;gap:6px 10px;padding:4px 0 8px;font-size:12.5px;max-height:38%;overflow:auto}#treeFilt label{display:flex;flex-direction:column;gap:2px;color:var(--mute)}#treeFilt select{font-size:13px;min-height:30px;max-width:170px}#treeFilt button{align-self:flex-end;min-height:30px;font-size:13px}#treeCv{flex:1;min-height:0;width:100%;border-radius:8px;cursor:pointer;touch-action:manipulation}
 #treeInfo{padding-top:8px;font-size:13.5px;line-height:1.45;max-height:40%;overflow:auto}
 #treeInfo .mute{color:var(--mute);margin:0}
 #treeInfo .tsel{display:flex;gap:10px;align-items:flex-start}
@@ -197,13 +197,14 @@ button:hover{background:rgba(255,255,255,.16)}
 </div>
 
 <div id="tree" class="hud card" role="dialog" aria-label="Shot tree">
-  <div class="rhead"><b>Shot tree</b><span><label class="tw"><input type="checkbox" id="treeWrong"> Wrong calls only</label> <button id="treeClose" aria-label="Close">✕</button></span></div>
+  <div class="rhead"><b>Shot tree</b><span><button id="treeFBtn">Filters</button> <button id="treeClose" aria-label="Close">✕</button></span></div>
+  <div id="treeFilt"></div>
   <canvas id="treeCv" aria-label="Every logged shot drawn from the shooter's view"></canvas>
   <div id="treeInfo"></div>
 </div>
 
 <div id="status" class="hud card">Setting up a shot…</div>
 
-<script type="module" src="src/app.js?v=580fdd7660"></script>
+<script type="module" src="src/app.js?v=1536ead1d4"></script>
 </body>
 </html>

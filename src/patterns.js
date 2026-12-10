@@ -37,7 +37,7 @@ function biasOf(e) {
   return t - c;
 }
 
-const GROUPS = [
+export const GROUPS = [
   ['Cut angle', (e) => (e.cut < 8 ? 'Nearly straight (under 8°)' : e.cut < 15 ? 'Small cut (8–15°)' : e.cut < 35 ? 'Medium cut (15–35°)' : 'Thin cut (35° and up)')],
   ['Distance, cue ball to object ball', (e) => (e.dist < 0.6 ? 'Short (under 0.6 m)' : e.dist < 1.2 ? 'Medium (0.6–1.2 m)' : 'Long (1.2 m and up)')],
   ['Distance, object ball to pocket', (e) => (e.pdist == null ? null : e.pdist < 0.5 ? 'Near the pocket (under 0.5 m)' : e.pdist < 1.2 ? 'Mid-table (0.5–1.2 m)' : 'Far (1.2 m and up)')],
@@ -61,7 +61,7 @@ function stats(rows) {
 }
 
 const f2 = (x) => (x > 0 ? '+' : '') + x.toFixed(2);
-const ORDER = {
+export const ORDER = {
   'Cut angle': ['Nearly straight (under 8°)', 'Small cut (8–15°)', 'Medium cut (15–35°)', 'Thin cut (35° and up)'],
   'Distance, cue ball to object ball': ['Short (under 0.6 m)', 'Medium (0.6–1.2 m)', 'Long (1.2 m and up)'],
   'Distance, object ball to pocket': ['Near the pocket (under 0.5 m)', 'Mid-table (0.5–1.2 m)', 'Far (1.2 m and up)'],

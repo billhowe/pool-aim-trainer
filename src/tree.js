@@ -3,18 +3,32 @@
 // to contact (they spread with squirt and swerve). From where each object ball
 // really sat, its path is drawn green (you called it right) or red (wrong).
 // Tap a path to pick out that shot; tap it again to clear.
-import { loadLog } from './patterns.js?v=580fdd7660';
+import { loadLog, GROUPS, ORDER } from './patterns.js?v=1536ead1d4';
 
 const MAXN = 300; // most recent shots drawn
 const R = 0.028575;
 const WORDS = { in: 'it goes', miss: 'it misses', thick: 'too thick', thin: 'too thin', left: 'miss left', right: 'miss right' };
 const MW = { squirt: 'squirt', swerve: 'swerve', throw: 'throw', deflection: 'deflection', power: 'power' };
 
+// Filters: the pattern report's groups, plus your call and what mattered.
+const SHORT = { 'Cut angle': 'Cut', 'Distance, cue ball to object ball': 'Cue ball to object ball', 'Distance, object ball to pocket': 'Object ball to pocket', 'Top or bottom': 'Top or bottom', Table: 'Cloth', Shaft: 'Cue' };
+const FILTERS = [
+  ['Your call', (e) => (e.right ? 'Right' : 'Wrong'), ['Wrong', 'Right']],
+  ...GROUPS.map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
+  ['What mattered', (e) => (e.eff && e.eff.m ? Object.keys(MW).filter((k) => e.eff.m[k]) : null), Object.keys(MW)],
+];
+const pass = (e, sel) => FILTERS.every(([t, f]) => {
+  const want = sel[t];
+  if (!want) return true;
+  const v = f(e);
+  return Array.isArray(v) ? (want === 'nothing small' ? v.length === 0 : v.includes(want)) : v === want;
+});
+
 export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
   const box = $('tree');
   if (!box) return () => {};
   const cv = $('treeCv'), info = $('treeInfo');
-  let items = [], sel = -1, onlyWrong = false, view = null;
+  let items = [], sel = -1, view = null, fsel = {};
 
   async function open() {
     box.style.display = 'block';
@@ -36,10 +50,11 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
       it.cb = it.p.cb.map(T); it.ob = it.p.ob.map(T);
       it.obAt = T(setup.ob); it.pk = it.p.pocket && T(it.p.pocket);
     }
+    buildFilters();
     info.innerHTML = hint();
     draw();
   }
-  const hint = () => `<p class="mute">${items.length} shot${items.length === 1 ? '' : 's'}. Cue line straight up from the cue ball. White: cue ball to contact. Green: you called it right; red: wrong. Tap a path to see that shot.</p>`;
+  const hint = () => { if ($('treeFBtn')) { const k0 = Object.keys(fsel).length; $('treeFBtn').textContent = k0 ? `Filters (${k0})` : 'Filters'; } const n = items.filter((it) => pass(it.e, fsel)).length, k = Object.keys(fsel).length; return `<p class="mute">${k ? `${n} of ${items.length} shots match (${Object.entries(fsel).map(([t, v]) => `${t}: ${v}`).join(', ')}).` : `${items.length} shot${items.length === 1 ? '' : 's'}.`} Cue line straight up from the cue ball. White: cue ball to contact. Green: you called it right; red: wrong. Tap a path to see that shot.</p>`; };
 
   function fit() {
     const dpr = window.devicePixelRatio || 1;
@@ -75,7 +90,7 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     g.fillRect(0, 0, view.w, view.h);
     // the cue line
     g.setLineDash([4, 6]); line(g, [[0, 0], [0, 3.2]], 'rgba(255,255,255,.18)', 1); g.setLineDash([]);
-    const shown = items.filter((it) => !onlyWrong || !it.e.right);
+    const shown = items.filter((it) => pass(it.e, fsel));
     const dim = sel >= 0 ? 0.25 : 1;
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const it of shown) line(g, it.cb, `rgba(255,255,255,${0.22 * dim})`, 1);
@@ -123,7 +138,7 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     const x = ev.clientX - r.left, y = ev.clientY - r.top;
     let best = -1, bd = 16;
     items.forEach((it, i) => {
-      if (onlyWrong && it.e.right) return;
+      if (!pass(it.e, fsel)) return;
       for (const pts of [it.ob, it.cb]) for (let j = 1; j < pts.length; j++) {
         const d = segDist(x, y, S(pts[j - 1]), S(pts[j]));
         if (d < bd || (d === bd && pts === it.ob)) { bd = d; best = i; }
@@ -134,7 +149,27 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     draw();
   }
   cv.addEventListener('click', pick);
-  $('treeWrong').onchange = (ev) => { onlyWrong = ev.target.checked; sel = -1; info.innerHTML = hint(); draw(); };
+  // Build one select per filter, listing only values present in the log.
+  function buildFilters() {
+    const box2 = $('treeFilt'); if (!box2) return;
+    const all = items.map((it) => it.e);
+    box2.innerHTML = '';
+    for (const [t, f, order] of FILTERS) {
+      const seen = new Set();
+      for (const e of all) { const v = f(e); if (Array.isArray(v)) { v.forEach((x) => seen.add(x)); if (!v.length) seen.add('nothing small'); } else if (v != null) seen.add(v); }
+      if (seen.size < 2 && !fsel[t]) continue;
+      const vals = [...seen].sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
+      const lab = document.createElement('label');
+      const opts = ['<option value="">all</option>', ...vals.map((v) => `<option${fsel[t] === v ? ' selected' : ''}>${v}</option>`)].join('');
+      lab.innerHTML = `<span>${t}</span><select>${opts}</select>`;
+      lab.querySelector('select').onchange = (ev) => { if (ev.target.value) fsel[t] = ev.target.value; else delete fsel[t]; sel = -1; info.innerHTML = hint(); draw(); };
+      box2.appendChild(lab);
+    }
+    const reset = document.createElement('button'); reset.textContent = 'Clear filters';
+    reset.onclick = () => { fsel = {}; sel = -1; buildFilters(); info.innerHTML = hint(); draw(); };
+    box2.appendChild(reset);
+  }
+  if ($('treeFBtn')) $('treeFBtn').onclick = () => { const b2 = $('treeFilt'); b2.style.display = b2.style.display === 'flex' ? 'none' : 'flex'; requestAnimationFrame(draw); };
   $('treeClose').onclick = () => { box.style.display = 'none'; };
   window.addEventListener('resize', () => { if (box.style.display === 'block') draw(); });
   return open;
