@@ -1,6 +1,6 @@
 // Generates shots off the main thread.
-import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey } from './physics.js?v=a364ec75b1';
-import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=a364ec75b1';
+import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey, BALL_K } from './physics.js?v=d88d03b7ca';
+import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=d88d03b7ca';
 
 const DEG = Math.PI / 180;
 
@@ -30,6 +30,22 @@ function effects(P, shot, shaft) {
     out.spin = r.made !== made;
     out.centreMade = r.made;
   } else out.spin = false;
+  // "What mattered": would a reasonable change to one thing you control or
+  // can't see have flipped the result? Same aim each time.
+  //   squirt  <- side spin moved half a tip (0.12 R) either way
+  //   swerve  <- cue elevation 4 degrees higher or lower
+  //   throw   <- the balls as clean (x0.73) or as dirty (x1.8) as they come
+  //   deflection <- the other shaft (out.cue above)
+  //   power   <- stroke 20% softer or harder
+  const flips = (Pv, sv) => runShot(buildTable(Pv), sv, shot.theta, { early: false }).made !== made;
+  const st = shot.setup, DEGR = DEG;
+  out.m = {
+    squirt: Math.abs(st.a) > 0.05 && (flips(P, { ...st, a: st.a - 0.12 * Math.sign(st.a) }) || flips(P, { ...st, a: st.a + 0.12 * Math.sign(st.a) })),
+    swerve: flips(P, { ...st, el: st.el + 4 * DEGR }) || flips(P, { ...st, el: Math.max(DEGR, st.el - 4 * DEGR) }),
+    throw: flips({ ...P, throwK: BALL_K.clean }, st) || flips({ ...P, throwK: BALL_K.dirty }, st),
+    deflection: out.cue,
+    power: flips(P, { ...st, V0: st.V0 * 0.8 }) || flips(P, { ...st, V0: st.V0 * 1.2 }),
+  };
   return out;
 }
 

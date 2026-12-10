@@ -349,3 +349,9 @@ against the rest (two-proportion test, flagged at 2.5σ).
   hop on an elevated stroke. Alciatore shows both are small below about 20°.
 - Throw uses a single impulse for the whole contact. Alciatore's TP A-14 uses
   the same simplification.
+
+### "What mattered" heading (per shot)
+
+After each shot the same aim is re-run with one reasonable change at a time; a name is listed if that change alone flips make/miss:
+squirt = side spin ±0.12 R (half a tip), swerve = cue elevation ±4°, throw = balls at the clean (×0.73) or dirty (×1.8) end,
+deflection = the other shaft, power = stroke speed ×0.8 or ×1.2. These are sensitivity tests, unlike the "Decided by" line, which removes an effect entirely.

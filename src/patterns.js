@@ -101,6 +101,7 @@ const RULES = {
   squirt: 'Side spin pushes the cue ball away from the side you hit: aim a little toward the spin side, more when you hit hard.',
   swerve: 'With the butt raised, a soft shot curves back toward the spin side: on slow, long shots use less squirt correction.',
   spin: 'Side spin moves the cue ball and the object ball: squirt, swerve and throw together. Judge where the cue ball really goes.',
+  power: 'Speed changes the shot: softer strokes throw more and roll off on the cloth, harder ones squirt more and skid. Judge the shot at the speed shown.',
   cue: 'Know your shaft: carbon fiber squirts about a third less than wood, so it needs less correction.',
 };
 
@@ -149,10 +150,12 @@ export function renderReport(el) {
   const withEff = log.filter((e) => e.eff);
   if (withEff.length) {
     const rows = [];
-    const labels = { throw: 'Throw decided it', squirt: 'Squirt decided it', swerve: 'Swerve decided it', spin: 'Side spin decided it (vs centre ball)', cue: 'Other shaft would flip it' };
-    const what = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', spin: 'side spin', cue: 'the shaft (wood vs carbon squirt)' };
+    const labels = { throw: 'Throw decided it', squirt: 'Squirt decided it', swerve: 'Swerve decided it', spin: 'Side spin decided it (vs centre ball)', cue: 'Other shaft would flip it', power: '20% more or less speed would flip it' };
+    const what = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', spin: 'side spin', cue: 'the shaft (wood vs carbon squirt)', power: 'speed' };
     for (const k of Object.keys(labels)) {
-      const yes = withEff.filter((e) => e.eff[k]), no = withEff.filter((e) => !e.eff[k]);
+      const pool = k === 'power' ? withEff.filter((e) => e.eff.m) : withEff;
+      const get = (e) => (k === 'power' ? e.eff.m.power : e.eff[k]);
+      const yes = pool.filter(get), no = pool.filter((e) => !get(e));
       const sy = stats(yes), sn = stats(no);
       const py = sy.n ? sy.right / sy.n : 0, pn = sn.n ? sn.right / sn.n : 0;
       const p = (sy.right + sn.right) / Math.max(1, sy.n + sn.n);
@@ -163,7 +166,7 @@ export function renderReport(el) {
       rows.push(`<tr${flag ? ' class="sig"' : ''}><td>${labels[k]}</td><td>${sy.n}</td><td>${sy.n ? Math.round(100 * py) + '%' : '–'}</td><td>${sn.n ? Math.round(100 * pn) + '%' : '–'}</td><td>${lean}${flag ? ' ●' : ''}</td></tr>`);
       if (flag) findings.push({ z, text: `<b>When ${what[k]} decides the shot, you often misjudge it.</b> ${RULES[k]} <span class="mute">Right ${Math.round(100 * py)}% on those ${sy.n} shots, against ${Math.round(100 * pn)}% on the rest.</span>` });
     }
-    tables.unshift(`<h4>Effects that decided the shot</h4><p class="mute">Each shot is re-run with one effect removed (or with the other shaft). If the result flips, that effect decided it. ● here means you call these shots right less often than the rest (2.5σ).</p><table><tr><th></th><th>Shots</th><th>Right</th><th>Right, other shots</th><th>Tendency</th></tr>${rows.join('')}</table>`);
+    tables.unshift(`<h4>Effects that decided the shot</h4><p class="mute">Each shot is re-run with one effect removed (or with the other shaft, or 20% softer and harder). If the result flips, that effect decided it. ● here means you call these shots right less often than the rest (2.5σ).</p><table><tr><th></th><th>Shots</th><th>Right</th><th>Right, other shots</th><th>Tendency</th></tr>${rows.join('')}</table>`);
   }
   // Centre-ball test: on shots where side spin decided the result (same aim,
   // centre ball, opposite result), does your goes/doesn't-go call follow the
