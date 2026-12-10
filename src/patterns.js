@@ -102,6 +102,28 @@ export function renderReport(el) {
     }
     tables.push(`<h4>${esc(title)}</h4><table><tr><th></th><th>Shots</th><th>Right</th><th>Lean</th></tr>${rows.join('')}</table>`);
   }
+  // Effects that decided the shot (counterfactual re-runs; see PHYSICS.md):
+  // compare how often you call right when an effect decided it with all other
+  // shots. Flag at 2.5 sigma (two-proportion z).
+  const withEff = log.filter((e) => e.eff);
+  if (withEff.length) {
+    const rows = [];
+    const labels = { throw: 'Throw decided it', squirt: 'Squirt decided it', swerve: 'Swerve decided it', cue: 'Other shaft would flip it' };
+    const what = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', cue: 'shaft deflection (squirt differs between wood and carbon)' };
+    for (const k of Object.keys(labels)) {
+      const yes = withEff.filter((e) => e.eff[k]), no = withEff.filter((e) => !e.eff[k]);
+      const sy = stats(yes), sn = stats(no);
+      const py = sy.n ? sy.right / sy.n : 0, pn = sn.n ? sn.right / sn.n : 0;
+      const p = (sy.right + sn.right) / Math.max(1, sy.n + sn.n);
+      const se = Math.sqrt(p * (1 - p) * (1 / Math.max(1, sy.n) + 1 / Math.max(1, sn.n)));
+      const z = se > 0 ? (pn - py) / se : 0;
+      const flag = sy.n >= 6 && sn.n >= 6 && z > 2.5;
+      const lean = sy.nb ? (Math.abs(sy.m) < 0.05 ? 'none' : `${leanWord(sy.m, false)} ${Math.abs(sy.m).toFixed(2)}`) : '–';
+      rows.push(`<tr${flag ? ' class="sig"' : ''}><td>${labels[k]}</td><td>${sy.n}</td><td>${sy.n ? Math.round(100 * py) + '%' : '–'}</td><td>${sn.n ? Math.round(100 * pn) + '%' : '–'}</td><td>${lean}${flag ? ' ●' : ''}</td></tr>`);
+      if (flag) findings.push({ z, text: `You may be missing <b>${what[k]}</b>: on the ${sy.n} shots it decided you called ${Math.round(100 * py)}% right, against ${Math.round(100 * pn)}% on the rest.` });
+    }
+    tables.unshift(`<h4>Effects that decided the shot</h4><p class="mute">Each shot is re-run with one effect removed (or with the other shaft). If the result flips, that effect decided it. ● here means you call these shots right less often than the rest (2.5σ).</p><table><tr><th></th><th>Shots</th><th>Right</th><th>Right, other shots</th><th>Lean</th></tr>${rows.join('')}</table>`);
+  }
   findings.sort((a, b) => b.z - a.z);
   const overallLean = all.nb ? (all.sig ? `Overall your eye leans <b>${leanWord(all.m, false)}</b> (bias ${all.m > 0 ? '+' : ''}${all.m.toFixed(2)} ± ${all.se.toFixed(2)} over ${all.nb} shots).` : `No overall lean yet (bias ${all.m > 0 ? '+' : ''}${all.m.toFixed(2)} ± ${all.se.toFixed(2)}).`) : '';
   el.innerHTML = `

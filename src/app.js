@@ -719,6 +719,7 @@ function finish() {
       speed: shot.cbSpeed, speedWord: powerWord(shot.cbSpeed), a: su.a, b: su.b, el: su.el / DEG,
       inside: su.a * cutSign < 0, cond: shot.cond, condName: CONDITIONS[shot.cond].name,
       shaft: shaftKey(shot.shaft), shaftName: SHAFTS[shaftKey(shot.shaft)].name, difficulty: settings.difficulty,
+      eff: shot.effects ? { throw: shot.effects.throw, squirt: shot.effects.squirt, swerve: shot.effects.swerve, cue: shot.effects.cue } : null,
     });
   }
   renderScore();
@@ -764,6 +765,17 @@ function finish() {
   { const sq = strike(makeBall(0, 0, 0), { theta: 0, a: setup.a, b: setup.b, V0: setup.V0, el: setup.el }, P).squirtDeg;
     if (Math.abs(setup.a) > 0.05) items.push(`Squirt ${Math.abs(sq).toFixed(1)}° (${SHAFTS[shaftKey(shot.shaft)].name.toLowerCase()}); swerve from the ${(setup.el / DEG).toFixed(0)}° cue elevation then curves the cue ball back.`); }
   if (ev) items.push(`Throw at contact ${ev.throwDeg.toFixed(1)}° (ball-ball friction μ ${ev.mu.toFixed(3)}${ev.stuck ? ', contact gripped' : ''}).`);
+  if (shot.effects) {
+    const ef = shot.effects, made2 = made ? 'missed' : 'gone in';
+    const names = { throw: 'throw', squirt: 'squirt', swerve: 'swerve' };
+    const hit = Object.keys(names).filter((k) => ef[k]).map((k) => names[k]);
+    const other = SHAFTS[ef.otherCue] ? SHAFTS[ef.otherCue].name.toLowerCase() : 'other shaft';
+    let line = hit.length
+      ? `Decided by ${hit.join(' and ')}: without ${hit.length > 1 ? 'any one of them' : 'it'}, the same aim would have ${made2}.`
+      : 'No single effect decided it: removing throw, squirt or swerve alone gives the same result.';
+    line += ef.cue ? ` With a ${other} the result would flip.` : ` A ${other} gives the same result.`;
+    items.push(line);
+  }
   items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rail e ${railE(1, P).toFixed(2)} at 1 m/s.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
   if (shot.outcome.obPocket >= 0 && !made) items.push('The object ball dropped in a different pocket.');

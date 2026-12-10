@@ -305,6 +305,25 @@ thin. A group is listed as a finding when it has at least 8 shots and its
 mean lean differs from all other shots by more than 2.5 standard errors (a
 stricter bar than 2 because about 20 groups are compared at once).
 
+## What decided the shot (counterfactuals)
+
+After a shot is generated it is re-run four times with the same aim, each with
+one change, and the effect "decided" the shot if make/miss flips:
+
+- Throw: ball-ball friction set to zero (no throw, no spin transfer).
+- Squirt: cue-ball deflection angle set to zero.
+- Swerve: the spin component about the horizontal line of travel removed
+  right after the tip impact. That is the component cue elevation adds, and
+  the source of swerve (Shepard §2 cloth friction); speed, follow/draw and
+  side spin are unchanged.
+- Other shaft: the other shaft's end mass (wood 10 g ↔ carbon 6 g).
+
+Effects interact, so two can each decide a shot, or neither alone may. In a
+40-shot sample at medium difficulty: squirt decided 12, swerve 5, the other
+shaft 5, throw 1 (throw is usually 1–2°, about 1–2 mm of ghost-ball position).
+The pattern report compares your call accuracy on shots each effect decided
+against the rest (two-proportion test, flagged at 2.5σ).
+
 ## Known limitations
 
 - Ball–cloth friction during the cue impact is ignored, and so is the ball's

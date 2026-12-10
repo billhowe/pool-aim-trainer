@@ -4,6 +4,27 @@ import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js
 
 const DEG = Math.PI / 180;
 
+// Which effects decided the shot: re-run it with the same aim and one effect
+// switched off (throw: no ball-ball friction; squirt: no cue-ball deflection;
+// swerve: no spin about the line of travel), and with the other shaft. An
+// effect "mattered" if the make/miss result changes.
+function effects(P, shot, shaft) {
+  const other = shaft === 'carbon' ? 'wood' : 'carbon';
+  const variants = {
+    throw: { throwK: 0 },
+    squirt: { noSquirt: true },
+    swerve: { noSwerve: true },
+    cue: { endMass: SHAFTS[other].endMass },
+  };
+  const made = shot.outcome.made;
+  const out = { otherCue: other };
+  for (const [k, v] of Object.entries(variants)) {
+    const r = runShot(buildTable({ ...P, ...v }), shot.setup, shot.theta, { early: false });
+    out[k] = r.made !== made;
+  }
+  return out;
+}
+
 // A shot described by the user: fixed setup, aim chosen by mode.
 //   make:   centre of the simulated make window (a pro's adjusted aim)
 //   ghost:  straight at the geometric ghost ball (no squirt/throw allowance)
@@ -48,6 +69,7 @@ self.onmessage = (e) => {
   } else {
     shot = generateShot(table, rng(seed), { difficulty: settings.difficulty, english: settings.english });
   }
+  if (shot) shot.effects = effects(P, shot, shaft);
   if (shot) {
     shot.seed = seed;
     shot.genMs = performance.now() - t0;

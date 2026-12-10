@@ -178,11 +178,19 @@ export function strike(ball, { theta, a, b, V0, el = 0 }, P = DEFAULTS) {
   const K = 1 / m + dot(rxd, rxd) / I;
   const J = (1 + P.eTip) * V0 / (1 / M + K);
   const Jv = d.map((x) => x * J);
-  const w = cross(r, Jv).map((x) => x / I);
+  let w = cross(r, Jv).map((x) => x / I);
+  // Counterfactual switch (shot report only): no swerve. Swerve comes from the
+  // spin component about the horizontal line of travel, which an elevated cue
+  // adds; removing it leaves speed, follow/draw and side spin unchanged.
+  if (P.noSwerve) {
+    const h = [Math.cos(theta), Math.sin(theta), 0];
+    const k = dot(w, h);
+    w = w.map((x, i) => x - k * h[i]);
+  }
   let vx = Jv[0] / m, vy = Jv[1] / m; // vertical component is taken by the slate
   // Squirt (cue-ball deflection), Alciatore TP A-31 end-mass model.
   const x = a;
-  const sq = Math.atan((2.5 * x * Math.sqrt(Math.max(0, 1 - x * x))) /
+  const sq = P.noSquirt ? 0 : Math.atan((2.5 * x * Math.sqrt(Math.max(0, 1 - x * x))) /
     (1 + m / P.endMass + 2.5 * (1 - x * x)));
   const cs = Math.cos(sq), sn = Math.sin(sq);
   [vx, vy] = [vx * cs - vy * sn, vx * sn + vy * cs];
@@ -264,7 +272,7 @@ function rotate(b, dt) {
 // ---------------------------------------------------------------- collisions
 export function bbFriction(vrel, P) {
   const mu = P.bbModel === 'shepard' ? P.muBBShepard : P.bbA + P.bbB * Math.exp(-P.bbC * vrel);
-  return mu * (P.throwK || 1);
+  return mu * (P.throwK ?? 1);
 }
 
 // Ball-ball impulse with friction (Shepard 4.x; stick limit as Alciatore TP A-14).
