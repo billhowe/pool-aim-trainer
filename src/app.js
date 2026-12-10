@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=ebe31fd8d6';
-import { initTree } from './tree.js?v=ebe31fd8d6';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=ebe31fd8d6';
+import { logShot, renderReport, clearLog } from './patterns.js?v=722e4abd3e';
+import { initTree } from './tree.js?v=722e4abd3e';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=722e4abd3e';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -586,7 +586,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=ebe31fd8d6', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=722e4abd3e', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -842,7 +842,7 @@ function finish() {
     const why = { squirt: 'half a tip more or less side spin', swerve: 'the cue 4° higher or lower', throw: 'cleaner or dirtier balls', deflection: 'the other shaft', power: 'a stroke 20% softer or harder' };
     const ks = Object.keys(why).filter((k) => m[k]);
     items.unshift(ks.length
-      ? `<b class="mat">What mattered: ${ks.join(', ')}.</b> <span class="mute">Each alone would have flipped it: ${ks.map((k) => why[k]).join('; ')}.</span>`
+      ? `<b class="mat">What mattered: ${ks.map((k) => (k === 'deflection' ? 'shaft type' : k)).join(', ')}.</b> <span class="mute">Each alone would have flipped it: ${ks.map((k) => why[k]).join('; ')}.</span>`
       : '<b class="mat">What mattered: nothing small.</b> <span class="mute">No half-tip of spin, 4° of cue angle, change of ball dirt, other shaft or 20% of speed would have flipped it.</span>');
   }
   $('rList').innerHTML = items.map((t) => `<li>${t}</li>`).join('');
@@ -1032,6 +1032,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=ebe31fd8d6').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=722e4abd3e').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };

@@ -155,8 +155,8 @@ export function renderReport(el) {
   const withEff = log.filter((e) => e.eff);
   if (withEff.length) {
     const rows = [];
-    const labels = { throw: 'Throw decided it', squirt: 'Squirt decided it', swerve: 'Swerve decided it', spin: 'Side spin decided it (vs centre ball)', cue: 'Other shaft would flip it', power: '20% more or less speed would flip it' };
-    const what = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', spin: 'side spin', cue: 'the shaft (wood vs carbon squirt)', power: 'speed' };
+    const labels = { throw: 'Throw decided it', squirt: 'Squirt decided it', swerve: 'Swerve decided it', spin: 'Side spin decided it (vs centre ball)', cue: 'Shaft type would flip it', power: '20% more or less speed would flip it' };
+    const what = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', spin: 'side spin', cue: 'shaft type (wood vs carbon end mass)', power: 'speed' };
     for (const k of Object.keys(labels)) {
       const pool = k === 'power' ? withEff.filter((e) => e.eff.m) : withEff;
       const get = (e) => (k === 'power' ? e.eff.m.power : e.eff[k]);

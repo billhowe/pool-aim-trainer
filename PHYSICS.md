@@ -354,7 +354,7 @@ against the rest (two-proportion test, flagged at 2.5σ).
 
 After each shot the same aim is re-run with one reasonable change at a time; a name is listed if that change alone flips make/miss:
 squirt = side spin ±0.12 R (half a tip), swerve = cue elevation ±4°, throw = balls at the clean (×0.73) or dirty (×1.8) end,
-deflection = the other shaft, power = stroke speed ×0.8 or ×1.2. These are sensitivity tests, unlike the "Decided by" line, which removes an effect entirely.
+shaft type (shown as "shaft type"; key `deflection`) = the other shaft, whose different end mass changes squirt, power = stroke speed ×0.8 or ×1.2. These are sensitivity tests, unlike the "Decided by" line, which removes an effect entirely.
 
 ### Cushions (revised 2026-12-10)
 
