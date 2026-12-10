@@ -3,7 +3,7 @@
 // to contact (they spread with squirt and swerve). From where each object ball
 // really sat, its path is drawn green (you called it right) or red (wrong).
 // Tap a path to pick out that shot; tap it again to clear.
-import { loadLog } from './patterns.js?v=0902ad7cd3';
+import { loadLog } from './patterns.js?v=4ea5f4359a';
 
 const MAXN = 300; // most recent shots drawn
 const R = 0.028575;
