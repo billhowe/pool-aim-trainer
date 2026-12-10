@@ -1,6 +1,6 @@
 // Generates shots off the main thread.
-import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey, BALL_K } from './physics.js?v=5d93da2349';
-import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=5d93da2349';
+import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey, BALL_K } from './physics.js?v=77e7e70fcd';
+import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=77e7e70fcd';
 
 const DEG = Math.PI / 180;
 

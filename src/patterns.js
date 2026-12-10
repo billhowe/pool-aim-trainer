@@ -98,7 +98,7 @@ function fixWord(m, straight) {
 // One rule of thumb per effect, for the "you may be missing it" findings.
 const RULES = {
   throw: 'Throw drags the object ball along the cue ball\'s path, most on slow, stun cuts and dirty balls: cut those a little more.',
-  squirt: 'Side spin pushes the cue ball away from the side you hit: aim a little toward the spin side, more when you hit hard.',
+  squirt: 'Side spin pushes the cue ball away from the side you hit: aim a little toward the spin side. Squirt itself does not change with speed, but on hard shots swerve has less time to bring the cue ball back, so the net correction is larger.',
   swerve: 'With the butt raised, a soft shot curves back toward the spin side: on slow, long shots use less squirt correction.',
   spin: 'Side spin moves the cue ball and the object ball: squirt, swerve and throw together. Judge where the cue ball really goes.',
   power: 'Speed changes the shot: softer strokes throw more, swerve more, and drift on the cloth; squirt hardly changes with speed. Judge the shot at the speed shown.',
