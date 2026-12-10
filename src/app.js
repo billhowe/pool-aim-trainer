@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=722e4abd3e';
-import { initTree } from './tree.js?v=722e4abd3e';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=722e4abd3e';
+import { logShot, renderReport, clearLog } from './patterns.js?v=68207cac52';
+import { initTree } from './tree.js?v=68207cac52';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=68207cac52';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -31,13 +31,13 @@ renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.1;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0f0d);
-scene.fog = new THREE.Fog(0x0b0f0d, 4, 11);
+scene.fog = new THREE.Fog(0x0b0f0d, 6, 14);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 30);
 
-scene.add(new THREE.HemisphereLight(0xfff4e0, 0x1a1410, 0.55));
+scene.add(new THREE.HemisphereLight(0xfff4e0, 0x1a1410, 0.75));
 // floor
 {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x1c1612, roughness: 0.9 }));
@@ -149,8 +149,11 @@ function buildTableMeshes() {
   }
   tableGroup = new THREE.Group();
   scene.add(tableGroup);
-  for (const x of [L * 0.25, L * 0.75]) {
-    const s = new THREE.SpotLight(0xfff1d6, 7, 4, 0.95, 0.6, 1.2);
+  // Three-lamp fixture (two on a bar box), wide and even so the far
+  // pockets read clearly from the shooter's end.
+  const lampXs = L > 2.2 ? [L / 6, L / 2, 5 * L / 6] : [L * 0.25, L * 0.75];
+  for (const x of lampXs) {
+    const s = new THREE.SpotLight(0xfff1d6, 4.2, 0, 1.15, 0.7, 1.0);
     s.position.set(x, W / 2, 1.05);
     s.target.position.set(x, W / 2, 0);
     s.castShadow = true;
@@ -586,7 +589,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=722e4abd3e', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=68207cac52', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -931,7 +934,7 @@ $('gear').onclick = () => { const s = $('settings'); s.style.display = s.style.d
 $('setClose').onclick = () => { $('settings').style.display = 'none'; };
 // Tapping or clicking anywhere outside an open panel closes it.
 document.addEventListener('pointerdown', (e) => {
-  for (const [id, opener] of [['settings', 'gear'], ['rep', 'bPat'], ['tree', 'bTree']]) {
+  for (const [id, opener] of [['settings', 'gear'], ['rep', 'bPat'], ['tree', 'bTree'], ['rep', 'topPat'], ['tree', 'topTree']]) {
     const el = $(id);
     if (!el || el.style.display !== 'block') continue;
     if (el.contains(e.target) || $(opener)?.contains(e.target) || (id === 'rep' && $('patLink')?.contains(e.target)) || (id === 'tree' && $('treeLink')?.contains(e.target))) continue;
@@ -995,11 +998,13 @@ const openTree = initTree({
   clothColor: (name) => (CLOTHS.find((c) => c.name === name) || CLOTHS[0]).c,
   ballColor: (n) => BALLS[((n || 1) - 1) % 8][0],
 });
+if ($('topTree')) $('topTree').onclick = () => { $('rep').style.display = 'none'; $('settings').style.display = 'none'; openTree(); };
 if ($('bTree')) $('bTree').onclick = () => { $('rep').style.display = 'none'; openTree(); };
 if ($('treeLink')) $('treeLink').onclick = (e) => { e.preventDefault(); $('settings').style.display = 'none'; openTree(); };
 function openReport() { renderReport($('repBody')); $('rep').style.display = 'block'; }
 if ($('rep')) {
   $('bPat').onclick = openReport;
+  if ($('topPat')) $('topPat').onclick = () => { $('tree').style.display = 'none'; $('settings').style.display = 'none'; openReport(); };
   $('patLink').onclick = (e) => { e.preventDefault(); $('settings').style.display = 'none'; openReport(); };
   $('repClose').onclick = () => { $('rep').style.display = 'none'; };
   $('repClear').onclick = () => { if ($('repClear').dataset.armed) { clearLog(); delete $('repClear').dataset.armed; $('repClear').textContent = 'Clear history'; openReport(); } else { $('repClear').dataset.armed = '1'; $('repClear').textContent = 'Tap again to clear'; } };
@@ -1032,6 +1037,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=722e4abd3e').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=68207cac52').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
