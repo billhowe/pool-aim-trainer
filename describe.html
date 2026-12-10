@@ -25,7 +25,7 @@ html,body{margin:0;height:100%;background:#0b0f0d;color:var(--ink);font:16px/1.4
 .lab{font:600 13px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.02em;color:var(--mute)}
 #side{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;flex-direction:column;gap:10px;width:268px}
 #mapCard{padding:10px}
-#condCard .balls{display:flex;align-items:center;gap:6px;font-size:13px}
+#condCard .cr{display:flex;align-items:baseline;gap:8px;font-size:15px}#condCard .ck{width:42px;flex:none;color:var(--mute);font-size:12.5px}#condCard .cr b{font-weight:600}#condCard .cd{padding-left:50px;font-size:12.5px;color:var(--mute)}#condCard .dm{align-self:center}
 .bw{font-weight:600}.bw-clean{color:#9fd0ff}.bw-used{color:#e8d9a8}.bw-dirty{color:#d9a35a}
 .dm{flex:1;max-width:60px;height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}.dm i{display:block;height:100%;background:linear-gradient(90deg,#e8e2cc,#8a6a3a)}
 #condCard{padding:10px 12px;display:grid;gap:3px}
@@ -66,7 +66,7 @@ button:hover{background:rgba(255,255,255,.16)}
 #res .row{display:flex;gap:10px;flex-wrap:wrap}
 #res .row button:first-child{background:var(--chalk);color:#06131f;border-color:var(--chalk)}
 #status{left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;display:none;font:600 18px 'Barlow Condensed',sans-serif}
-#settings{top:70px;left:max(12px,env(safe-area-inset-left));padding:10px 14px 12px;display:none;width:300px;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;z-index:25}
+#settings{top:70px;left:max(12px,env(safe-area-inset-left));padding:10px 14px 12px;display:none;width:300px;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;z-index:25}
 #settings .shead{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;margin:-10px -14px 8px;padding:8px 14px;background:rgba(12,20,16,.96);font:600 18px 'Barlow Condensed',sans-serif;z-index:1}
 #settings .shead button{min-height:34px;min-width:40px;font-size:15px}
 #settings label{display:grid;gap:3px;margin-bottom:9px}
@@ -80,13 +80,13 @@ button:hover{background:rgba(255,255,255,.16)}
   #mapCard{width:150px;padding:6px}
   #tipCard{padding:6px;gap:6px}
   #condCard{position:fixed;left:max(12px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 150px);width:150px;padding:6px 8px}
-  #condCard .big{font-size:16px}
+  #condCard .cr{font-size:13px;gap:5px}#condCard .ck{width:34px;font-size:11px}
   #condCard .cd,#condCard .lab{display:none}
   #condCard .sm{font-size:11px}
   #tip{width:72px;height:72px}
   .pw .big{font-size:16px}
   #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
-  #settings{top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px)}
+  #settings{top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px);max-height:calc(100dvh - 230px)}
   #top h1{display:none}
   .tg{font-size:13px;padding:0 8px}
   #top .stat:nth-of-type(2){display:none}
@@ -94,7 +94,7 @@ button:hover{background:rgba(255,255,255,.16)}
   #bet button{min-width:96px}
   #bet .q{display:none}
 }
-@media (max-height:520px){#settings{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);z-index:40}}
+@media (max-height:520px){#settings{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);z-index:40}}
 @media (prefers-reduced-motion:reduce){.meter i{transition:none}}
 #top .stat{display:none}
 .keys{display:none}
@@ -152,10 +152,11 @@ button:hover{background:rgba(255,255,255,.16)}
 <div id="side" class="hud">
   <div id="mapCard" class="card"><canvas id="map" width="496" height="276" aria-label="Overhead map with the target pocket highlighted"></canvas></div>
   <div id="condCard" class="card">
-    <span class="lab">Table conditions</span>
-    <div class="big" id="cName">–</div>
+    <span class="lab">Conditions</span>
+    <div class="cr"><span class="ck">Cloth</span><b id="cName">–</b></div>
     <div class="cd" id="cDesc"></div>
-    <div class="balls" id="cBalls"></div>
+    <div class="cr"><span class="ck">Balls</span><b id="cBalls">–</b><span class="dm"><i id="cDirt"></i></span></div>
+    <div class="cr"><span class="ck">Cue</span><b id="cCue">–</b></div>
     <div class="sm" id="cNums"></div>
   </div>
   <div id="tipCard" class="card">
@@ -194,6 +195,6 @@ button:hover{background:rgba(255,255,255,.16)}
 <div id="status" class="hud card">Setting up a shot…</div>
 
 <script>window.PAT_MODE = "describe";</script>
-<script type="module" src="src/app.js?v=7546d285e7"></script>
+<script type="module" src="src/app.js?v=0902ad7cd3"></script>
 </body>
 </html>

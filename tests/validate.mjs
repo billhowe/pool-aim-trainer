@@ -162,5 +162,18 @@ function cutShot(cutDeg, bOffset, V0, model = 'measured') {
     console.log(`INFO  Maximum right english (R/2), ${elDeg}° elevation, 1 m travel: squirt ${(dir0 / DEG).toFixed(2)}°, swerve offset ${((f.b[0].p[1] - straight) * 1000).toFixed(1)} mm`);
   }
 }
+// Cushion: a rolling ball hit square into a rail comes back with about half
+// its speed once the skid ends (Dr. Dave, drdavepoolinfo.com/?p=2480: "loses
+// about half of its speed after rebound and skid"; Mathavan et al. 2010 model).
+{
+  const T = buildTable(DEFAULTS), Pd = DEFAULTS;
+  const c = makeBall(0, Pd.L - 0.5, Pd.W / 2); c.v = [1, 0, 0]; c.w = [0, 1 / P.R, 0]; c.state = 'rolling';
+  const s = simulate(T, [c], { record: 1 / 240 });
+  const f = s.frames.find((x) => x.t > 0.75 && x.b[0].s === 'rolling');
+  const g = s.frames[s.frames.indexOf(f) + 1];
+  const v = Math.abs(g.b[0].p[0] - f.b[0].p[0]) * 240;
+  check('Square rail hit, rolling 1 m/s: speed after skid (≈ half)', v, 0.5, 0.12);
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : '\nAll checks passed');
 process.exit(fails ? 1 : 0);

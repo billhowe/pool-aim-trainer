@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=7546d285e7';
-import { initTree } from './tree.js?v=7546d285e7';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=7546d285e7';
+import { logShot, renderReport, clearLog } from './patterns.js?v=0902ad7cd3';
+import { initTree } from './tree.js?v=0902ad7cd3';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=0902ad7cd3';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -585,7 +585,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=7546d285e7', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=0902ad7cd3', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -627,10 +627,12 @@ function showShot(s) {
   buildTableMeshes();
   const C = CONDITIONS[s.cond];
   $('cName').textContent = C.name;
-  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table') + `. ${SHAFTS[shaftKey(s.shaft)].name}.`;
-  { const k = s.ballK ?? 1, w = ballWord(k), dl = ballDirt(k);
-    $('cBalls').innerHTML = `<b class="bw bw-${w}">${w[0].toUpperCase() + w.slice(1)} balls</b> <span class="dm"><i style="width:${Math.round(8 + 92 * dl)}%"></i></span>`; }
-  $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${(s.ballK ?? 1).toFixed(2)}`;
+  $('cDesc').textContent = C.desc.charAt(0).toLowerCase() + C.desc.slice(1) + (C.size === 7 ? '' : ', 9 ft table');
+  { const k = s.ballK ?? 1, w = ballWord(k);
+    $('cBalls').textContent = w[0].toUpperCase() + w.slice(1); $('cBalls').className = `bw-${w}`;
+    $('cDirt').style.width = `${Math.round(8 + 92 * ballDirt(k))}%`; }
+  $('cCue').textContent = shaftKey(s.shaft) === 'carbon' ? 'Carbon fiber' : 'Wood';
+  $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · cushion e ${cushionE(1, P).toFixed(2)} · sliding μ ${C.muS.toFixed(2)} · ball friction ×${(s.ballK ?? 1).toFixed(2)}`;
   shot.num = s.num || 1 + Math.floor(Math.random() * 15);
   const cloth = CLOTHS.find((c) => c.name === s.cloth) || CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
   shot.clothName = cloth.name;
@@ -817,7 +819,7 @@ function finish() {
     if (ef.spin) line += ` Hit centre ball with the same aim, it would have ${made2}.`;
     items.push(line);
   }
-  items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rail e ${railE(1, P).toFixed(2)} at 1 m/s.`);
+  items.push(`Cloth: ${CONDITIONS[shot.cond].name.toLowerCase()} (lag ${lagTime(P).toFixed(1)} s) · Balls: ${ballWord(shot.ballK ?? 1)} · Cue: ${shaftKey(shot.shaft) === 'carbon' ? 'carbon fiber' : 'wood'}.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
   if (shot.outcome.obPocket >= 0 && !made) items.push('The object ball dropped in a different pocket.');
   // Brief heading: which reasonable change (side spin, cue angle, dirt,
@@ -1017,6 +1019,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=7546d285e7').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=0902ad7cd3').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };

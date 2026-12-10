@@ -1,6 +1,6 @@
 // Describe-a-shot mode: Claude turns a plain-English shot description into
 // simulator parameters, then the normal engine plays it out.
-import { DEFAULTS, CONDITIONS } from './physics.js?v=7546d285e7';
+import { DEFAULTS, CONDITIONS } from './physics.js?v=0902ad7cd3';
 
 const POCKETS = ['head right corner', 'foot right corner', 'foot left corner', 'head left corner', 'right side', 'left side'];
 
@@ -104,7 +104,7 @@ export async function init(app) {
     for (const t of lines) { const li = document.createElement('li'); li.textContent = t; out.append(li); }
     say('Simulating…');
     // speed -> stick speed is resolved in the worker-free path below
-    const { strike, makeBall } = await import('./physics.js?v=7546d285e7');
+    const { strike, makeBall } = await import('./physics.js?v=0902ad7cd3');
     const probe = makeBall(0, 0, 0);
     setup.V0 = setup.speed / strike(probe, { theta: 0, a: setup.a, b: setup.b, V0: 1, el: setup.el }, DEFAULTS).speed;
     const shot = await app.workerCall({ custom: { setup, aim }, settings: { model: app.settings.model, cond, shaft: app.pickShaft(), ballK: app.pickBallK() } });

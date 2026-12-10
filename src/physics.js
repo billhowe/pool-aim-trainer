@@ -76,6 +76,10 @@ export function railE(vn, P) {
 
 // Time for a rolling ball to travel exactly one table length (cushion to
 // cushion) and stop: Shepard's lag measure, t = sqrt(2 d / (mu g)).
+// Work-based restitution for the Mathavan cushion model. Mathavan et al.
+// (2010) fit e = 0.98 for snooker cushions; eK lets a table's rails be livelier or deader.
+export function cushionE(v, P) { return Math.min(0.99, 0.98 * (P.eK ?? 1)); }
+
 export function lagTime(P) {
   const d = P.L - 2 * P.R;
   return Math.sqrt(2 * d / (P.muR * P.g));
@@ -313,34 +317,54 @@ export function resolveBallBall(b1, b2, P) {
   return { Jn, Jt, mu, throwDeg, stuck: Jt < mu * Jn - 1e-12 };
 }
 
-// Cushion / jaw impulse (Han 2005 style): the nose contacts the ball at
-// height hC above the cloth, so the contact normal points down into the ball.
+// Cushion / jaw impact: Mathavan, Jackson & Parkin (Physica D 239, 2010),
+// "A theoretical analysis of billiard ball dynamics under cushion impacts",
+// validated against high-speed video. The ball touches the cushion nose at
+// height hC (contact angle sin(th) = (hC - R)/R) AND the cloth at the same
+// time; both contacts slide with friction (muW at the cushion, muS at the
+// cloth) while the normal impulse is integrated in small steps through
+// compression and then restitution (work-based, coefficient eW). The cloth
+// contact is what makes a rolling ball lose about half its speed coming off a
+// square rail hit. Integration follows the pooltool port of the paper.
 export function resolveCushion(b, nx, ny, P) {
   const { R, m, hC } = P;
-  const I = 0.4 * m * R * R;
   const vn = b.v[0] * nx + b.v[1] * ny;
   if (vn >= 0) return null;
-  const dz = hC - R; // contact height relative to centre
-  const rh = Math.sqrt(R * R - dz * dz);
-  const r = [-nx * rh, -ny * rh, dz];
-  const N = r.map((x) => -x / R); // contact normal, into the ball
-  const n3 = [nx, ny, 0];
-  const Jn = -(1 + railE(vn, P)) * m * vn; // horizontal normal impulse
-  const c = [b.v[0], b.v[1], 0].map((x, k) => x + cross(b.w, r)[k]);
-  const cn = dot(c, N);
-  const ct = c.map((x, k) => x - cn * N[k]);
-  const s = len(ct);
-  let Pv = n3.map((x) => x * Jn);
-  if (s > 1e-9) {
-    const t = ct.map((x) => x / s);
-    const rxt = cross(r, t);
-    const K = 1 / m + dot(rxt, rxt) / I;
-    const Jt = Math.min(P.muC * Jn, s / K);
-    Pv = Pv.map((x, k) => x - Jt * t[k]);
+  // Local frame: y into the cushion, z up, x = y cross z.
+  const yx = -nx, yy = -ny, xx = -ny, xy = nx;
+  let vx = b.v[0] * xx + b.v[1] * xy, vy = b.v[0] * yx + b.v[1] * yy;
+  let wx = b.w[0] * xx + b.w[1] * xy, wy = b.w[0] * yx + b.w[1] * yy, wz = b.w[2];
+  const sT = (hC - R) / R, cT = Math.sqrt(1 - sT * sT);
+  const muW = P.muW ?? 0.14, muS = P.muSc ?? P.muS ?? 0.2;
+  const eW = cushionE(-vn, P);
+  const f = 5 / (2 * m * R);
+  const step = (dp) => {
+    const sxI = vx + wy * R * sT - wz * R * cT, syI = -vy * sT + wx * R;
+    const sxC = vx - wy * R, syC = vy + wx * R;
+    const aI = Math.atan2(syI, sxI), aC = Math.atan2(syC, sxC);
+    const cI = Math.cos(aI), sI = Math.sin(aI), cC = Math.cos(aC), sC = Math.sin(aC);
+    // the cloth contact only slides if it is slipping; a rolling contact with
+    // ~zero slip gets no friction (avoids chatter from an undefined angle)
+    const kC = Math.hypot(sxC, syC) > 1e-6 ? 1 : 0, kI = Math.hypot(sxI, syI) > 1e-6 ? 1 : 0;
+    const Nz = sT + muW * kI * sI * cT; // table normal impulse per unit dp
+    vx -= (muW * kI * cI + muS * kC * cC * Nz) * dp / m;
+    vy -= (cT - muW * kI * sT * sI + muS * kC * sC * Nz) * dp / m;
+    wx += -f * (muW * kI * sI + muS * kC * sC * Nz) * dp;
+    wy += -f * (muW * kI * cI * sT - muS * kC * cC * Nz) * dp;
+    wz += f * (muW * kI * cI * cT) * dp;
+  };
+  const N = 600;
+  let dp = Math.max(m * vy / N, 1e-7), W = 0, guard = 0;
+  while (vy > 0 && guard++ < 20 * N) { const w = dp * Math.abs(vy) * cT; step(dp); W += w; }
+  const target = eW * eW * W;
+  let Wr = 0; guard = 0;
+  while (Wr < target && guard++ < 20 * N) {
+    const w = dp * Math.abs(vy) * cT;
+    if (Wr + w > target) { const d2 = (target - Wr) / Math.max(1e-12, Math.abs(vy) * cT); step(d2); break; }
+    step(dp); Wr += w;
   }
-  b.v[0] += Pv[0] / m; b.v[1] += Pv[1] / m;
-  const dw = cross(r, Pv);
-  for (let k = 0; k < 3; k++) b.w[k] += dw[k] / I;
+  b.v[0] = vx * xx + vy * yx; b.v[1] = vx * xy + vy * yy;
+  b.w[0] = wx * xx + wy * yx; b.w[1] = wx * xy + wy * yy; b.w[2] = wz;
   b.state = 'sliding';
   return { vn };
 }

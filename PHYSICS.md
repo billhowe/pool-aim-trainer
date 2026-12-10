@@ -355,3 +355,13 @@ against the rest (two-proportion test, flagged at 2.5σ).
 After each shot the same aim is re-run with one reasonable change at a time; a name is listed if that change alone flips make/miss:
 squirt = side spin ±0.12 R (half a tip), swerve = cue elevation ±4°, throw = balls at the clean (×0.73) or dirty (×1.8) end,
 deflection = the other shaft, power = stroke speed ×0.8 or ×1.2. These are sensitivity tests, unlike the "Decided by" line, which removes an effect entirely.
+
+### Cushions (revised 2026-12-10)
+
+The first cushion model (a single Han-style impulse at the nose, with the speed-dependent e(v) fit from Mathavan et al. 2009) left out the cloth contact during the impact. Its friction at the nose reversed a rolling ball's topspin completely, so a rolling ball came off a square rail hit with *no* speed loss after the skid (2.06 m/s out for 2 m/s in). Balls bounced around far too long.
+
+The cushion is now the Mathavan, Jackson & Parkin (2010) model, *Physica D* 239: the ball touches the nose (height hC, WPA 63.5% of the diameter) and the cloth at once, both contacts slide with friction (cushion μw = 0.14, cloth μ = the table's sliding μ), and the normal impulse is integrated in small steps through compression and a work-based restitution phase (e = 0.98 × the table's rail scale eK). Integration follows the pooltool port of the paper.
+
+Check (tests/validate.mjs): a ball rolling at 1 m/s into a rail square on comes back rolling at 0.55 m/s, against Dr. Dave's "loses about half of its speed after rebound and skid" (drdavepoolinfo.com/?p=2480). A rolling ball into a rail at 45° leaves at about 49° and then bends forward to about 37° as its topspin takes hold.
+
+The cloth itself was checked at the same time: simulated lag times match Shepard's t = sqrt(2d/(μg)) to 0.01 s. The standard preset (table speed 70, 6.0 s lag) is slower than Shepard's worked example (speed 98, 7 s lag).
