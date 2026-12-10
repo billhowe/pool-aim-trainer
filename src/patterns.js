@@ -100,6 +100,7 @@ const RULES = {
   throw: 'Throw drags the object ball along the cue ball\'s path, most on slow, stun cuts and dirty balls: cut those a little more.',
   squirt: 'Side spin pushes the cue ball away from the side you hit: aim a little toward the spin side, more when you hit hard.',
   swerve: 'With the butt raised, a soft shot curves back toward the spin side: on slow, long shots use less squirt correction.',
+  spin: 'Side spin moves the cue ball and the object ball: squirt, swerve and throw together. Judge where the cue ball really goes.',
   cue: 'Know your shaft: carbon fiber squirts about a third less than wood, so it needs less correction.',
 };
 
@@ -112,6 +113,7 @@ export function renderReport(el) {
   }
   const all = stats(log);
   const findings = [];
+  let centreLine = '';
   const tables = [];
   for (const [title, key] of GROUPS) {
     const buckets = new Map();
@@ -143,8 +145,8 @@ export function renderReport(el) {
   const withEff = log.filter((e) => e.eff);
   if (withEff.length) {
     const rows = [];
-    const labels = { throw: 'Throw decided it', squirt: 'Squirt decided it', swerve: 'Swerve decided it', cue: 'Other shaft would flip it' };
-    const what = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', cue: 'the shaft (wood vs carbon squirt)' };
+    const labels = { throw: 'Throw decided it', squirt: 'Squirt decided it', swerve: 'Swerve decided it', spin: 'Side spin decided it (vs centre ball)', cue: 'Other shaft would flip it' };
+    const what = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', spin: 'side spin', cue: 'the shaft (wood vs carbon squirt)' };
     for (const k of Object.keys(labels)) {
       const yes = withEff.filter((e) => e.eff[k]), no = withEff.filter((e) => !e.eff[k]);
       const sy = stats(yes), sn = stats(no);
@@ -159,11 +161,25 @@ export function renderReport(el) {
     }
     tables.unshift(`<h4>Effects that decided the shot</h4><p class="mute">Each shot is re-run with one effect removed (or with the other shaft). If the result flips, that effect decided it. ● here means you call these shots right less often than the rest (2.5σ).</p><table><tr><th></th><th>Shots</th><th>Right</th><th>Right, other shots</th><th>Tendency</th></tr>${rows.join('')}</table>`);
   }
+  // Centre-ball test: on shots where side spin decided the result (same aim,
+  // centre ball, opposite result), does your goes/doesn't-go call follow the
+  // centre-ball result? Over half means you read spin shots as if hit centre
+  // ball, i.e. you leave out squirt and swerve together. One-sided binomial
+  // test against 50%, flagged at z > 2 with 8 or more shots.
+  const spinShots = log.filter((e) => e.eff && e.eff.spin && e.eff.centreMade != null);
+  if (spinShots.length) {
+    const agree = spinShots.filter((e) => (e.call === 'in') === e.eff.centreMade).length;
+    const n = spinShots.length, p = agree / n, z = (p - 0.5) / Math.sqrt(0.25 / n);
+    const flag = n >= 8 && z > 2 && p >= 0.55;
+    centreLine = `<p><b>Centre-ball test:</b> on ${n} shot${n > 1 ? 's' : ''} where side spin decided the result, your call matched the centre-ball result ${Math.round(100 * p)}% of the time and the real result ${Math.round(100 * (1 - p))}%.${flag ? '' : n < 8 ? ' Too few shots to judge yet.' : ' No sign you ignore spin.'}</p>`;
+    if (flag) findings.push({ z: z + 10, text: `<b>You're ignoring the effect of where you hit the cue ball on your overall aim (squirt, with swerve).</b> With side spin you judge the shot as if it were hit centre ball. <span class="mute">${agree} of ${n} spin-decided calls followed the centre-ball result.</span>` });
+  }
   findings.sort((a, b) => b.z - a.z);
   const overallLean = all.nb ? (all.sig ? `Overall you tend to <b>${leanWord(all.m, false)}: ${fixWord(all.m, false)}</b> (lean ${all.m > 0 ? 'thick' : 'thin'} ${f2(all.m)} ± ${all.se.toFixed(2)} over ${all.nb} shots).` : `No overall tendency yet (${f2(all.m)} ± ${all.se.toFixed(2)}).`) : '';
   el.innerHTML = `
     <p><b>${all.n}</b> shots logged, <b>${Math.round((100 * all.right) / all.n)}%</b> called right. ${overallLean}</p>
     ${findings.length ? `<h4>Big findings</h4><ul class="find">${findings.slice(0, 6).map((f) => `<li>${f.text}</li>`).join('')}</ul>` : '<p class="mute">No group stands out from the rest yet. A group is listed here once it has at least 8 shots and its lean differs from your other shots by more than 2.5 times the uncertainty; expect that to take 50 to 100 shots.</p>'}
     <p class="mute"><b>Lean thick = undercut</b>: your eye accepts aims that are too thick (or calls good ones thin), so you would miss on the thick side: cut more. <b>Lean thin = overcut</b>: cut less. On nearly straight shots it is the side of the pocket you would miss. The number is the average per shot, from −2 to +2. ● marks a tendency more than twice its uncertainty.</p>
+    ${centreLine}
     ${tables.join('')}`;
 }

@@ -1,6 +1,6 @@
 // Generates shots off the main thread.
-import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey } from './physics.js?v=7afa98dbc0';
-import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=7afa98dbc0';
+import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey } from './physics.js?v=f9ff35f1e3';
+import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=f9ff35f1e3';
 
 const DEG = Math.PI / 180;
 
@@ -22,6 +22,14 @@ function effects(P, shot, shaft) {
     const r = runShot(buildTable({ ...P, ...v }), shot.setup, shot.theta, { early: false });
     out[k] = r.made !== made;
   }
+  // Same shot hit centre ball (no side spin), same aim: removes squirt,
+  // swerve and spin-induced throw together. centreMade lets the report check
+  // whether your calls follow the centre-ball result instead of the real one.
+  if (Math.abs(shot.setup.a) > 0.05) {
+    const r = runShot(buildTable(P), { ...shot.setup, a: 0 }, shot.theta, { early: false });
+    out.spin = r.made !== made;
+    out.centreMade = r.made;
+  } else out.spin = false;
   return out;
 }
 

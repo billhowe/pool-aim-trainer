@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=7afa98dbc0';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=7afa98dbc0';
+import { logShot, renderReport, clearLog } from './patterns.js?v=f9ff35f1e3';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=f9ff35f1e3';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -560,7 +560,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=7afa98dbc0', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=f9ff35f1e3', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -728,7 +728,8 @@ function finish() {
       inside: su.a * cutSign < 0, cond: shot.cond, condName: CONDITIONS[shot.cond].name,
       shaft: shaftKey(shot.shaft), shaftName: SHAFTS[shaftKey(shot.shaft)].name, difficulty: settings.difficulty,
       ballK: shot.ballK ?? 1,
-      eff: shot.effects ? { throw: shot.effects.throw, squirt: shot.effects.squirt, swerve: shot.effects.swerve, cue: shot.effects.cue } : null,
+      eff: shot.effects ? { throw: shot.effects.throw, squirt: shot.effects.squirt, swerve: shot.effects.swerve, cue: shot.effects.cue, spin: shot.effects.spin, centreMade: shot.effects.centreMade } : null,
+      made: shot.outcome.made,
     });
   }
   renderScore();
@@ -783,6 +784,7 @@ function finish() {
       ? `Decided by ${hit.join(' and ')}: without ${hit.length > 1 ? 'any one of them' : 'it'}, the same aim would have ${made2}.`
       : 'No single effect decided it: removing throw, squirt or swerve alone gives the same result.';
     line += ef.cue ? ` With a ${other} the result would flip.` : ` A ${other} gives the same result.`;
+    if (ef.spin) line += ` Hit centre ball with the same aim, it would have ${made2}.`;
     items.push(line);
   }
   items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rail e ${railE(1, P).toFixed(2)} at 1 m/s.`);
@@ -970,6 +972,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=7afa98dbc0').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=f9ff35f1e3').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
