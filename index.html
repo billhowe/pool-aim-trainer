@@ -97,14 +97,19 @@ button:hover{background:rgba(255,255,255,.16)}
 .keys{font-size:12px;color:var(--mute);margin-top:6px}
 #look{display:none}
 @media (max-width:760px), (max-height:520px){
-  #side{width:auto;flex-direction:row;left:auto;gap:6px}
-  #mapCard{width:150px;padding:6px}
-  #tipCard{padding:6px;gap:6px}
-  #condCard{position:fixed;left:max(12px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 150px);width:150px;padding:6px 8px}
-  #condCard .cr{font-size:13px;grid-template-columns:34px 1fr}#condCard .cn{grid-column:2}#condCard .ck{width:34px;font-size:11px}
+  #side{width:auto;flex-direction:row;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));gap:6px;align-items:flex-start}
+  #mapCard{order:1;flex:0 0 auto;width:68px;padding:5px}
+  #tipCard{order:2;flex:0 0 auto;padding:6px;gap:4px 5px;grid-template-columns:62px 9px;align-items:stretch}
+  #tipCard .pw{display:contents}
+  #tipCard .pw .lab{display:none}
+  #tipCard .meter{grid-column:2;grid-row:1;min-height:0;border-radius:4px}
+  #tipCard .pw .big{grid-column:1/3;font-size:15px;line-height:1.1}
+  #tipCard .pw .sm{grid-column:1/3;font-size:10.5px;line-height:1.25}
+  #condCard{order:3;flex:1 1 0;min-width:0;padding:6px 7px}
+  #condCard .cr{font-size:12.5px;grid-template-columns:30px 1fr;column-gap:4px}#condCard .cn{grid-column:2;font-size:10.5px}#condCard .ck{width:30px;font-size:10px}
   #condCard .cd,#condCard .lab{display:none}
   #condCard .sm{font-size:11px}
-  #tip{width:72px;height:72px}
+  #tip{width:62px;height:62px}
   .pw .big{font-size:16px}
   #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
   #settings{top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px);max-height:calc(100dvh - 230px)}
@@ -115,6 +120,7 @@ button:hover{background:rgba(255,255,255,.16)}
   #bet button{min-width:96px}
   #bet .q{display:none}
 }
+@media (max-height:520px) and (min-width:761px){#side{left:auto}#mapCard{width:150px}#condCard{flex:0 0 210px}}
 @media (max-height:520px){#settings{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);z-index:40}}
 @media (prefers-reduced-motion:reduce){.meter i{transition:none}}
 </style>
@@ -205,6 +211,6 @@ button:hover{background:rgba(255,255,255,.16)}
 
 <div id="status" class="hud card">Setting up a shot…</div>
 
-<script type="module" src="src/app.js?v=9cc4962358"></script>
+<script type="module" src="src/app.js?v=ebe31fd8d6"></script>
 </body>
 </html>

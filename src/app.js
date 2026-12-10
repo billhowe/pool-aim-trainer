@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=9cc4962358';
-import { initTree } from './tree.js?v=9cc4962358';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=9cc4962358';
+import { logShot, renderReport, clearLog } from './patterns.js?v=ebe31fd8d6';
+import { initTree } from './tree.js?v=ebe31fd8d6';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=ebe31fd8d6';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -404,6 +404,7 @@ function drawTip(a, b) {
   g.strokeStyle = '#0b2f66'; g.lineWidth = 2; g.stroke();
 }
 
+const NARROW = window.matchMedia('(max-width:760px)');
 let mapRot = 0; // multiples of 90 deg, chosen so the shot points up the map
 function drawMap(shot, trails) {
   const portrait = mapRot % 2 === 1;
@@ -412,7 +413,7 @@ function drawMap(shot, trails) {
   const cw = mapC.width;
   const ch = Math.round(cw * (portrait ? TW / TH : TH / TW));
   if (mapC.height !== ch) mapC.height = ch;
-  mapC.style.width = portrait ? '56%' : '100%';
+  mapC.style.width = portrait && !NARROW.matches ? '56%' : '100%';
   mapC.style.margin = '0 auto';
   const g = mapG;
   const s = cw / (portrait ? TH : TW);
@@ -585,7 +586,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=9cc4962358', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=ebe31fd8d6', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -681,6 +682,13 @@ function showShot(s) {
   // map orientation: rotate so the shot direction is closest to "up"
   const ang = ((theta / DEG) % 360 + 360) % 360; // 0 = +x
   mapRot = Math.round(((ang - 90) + 360) % 360 / 90) % 4;
+  // On a phone the map stands the table on end (longways) to fit the narrow
+  // top row: pick whichever of the two portrait turns points the shot most up.
+  if (NARROW.matches && mapRot % 2 === 0) {
+    const f = (((ang - 90) + 360) % 360) / 90;
+    const dist = (r) => Math.min(Math.abs(f - r), 4 - Math.abs(f - r));
+    mapRot = dist(1) <= dist(3) ? 1 : 3;
+  }
   drawMap(shot, null);
   phase = 'aim';
   updatePaths();
@@ -1024,6 +1032,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=9cc4962358').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=ebe31fd8d6').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
