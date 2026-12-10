@@ -91,7 +91,7 @@ th{font:600 14px 'Barlow Condensed',sans-serif;color:var(--mute)}
 <tr><td>Throw</td><td>Friction impulse on the contact slip, with the gearing limit</td><td>Shepard §4; Alciatore TP A-14</td></tr>
 <tr><td>Cushions</td><td>Impulse at the nose height, with friction and speed-dependent restitution</td><td>Han 2005; Mathavan et al. 2009</td></tr>
 <tr><td>Pockets</td><td>Pocket facings at the WPA angles; the ball drops past the shelf</td><td>WPA</td></tr>
-<tr><td>Table conditions</td><td>Five presets that change rolling and sliding friction, rails, ball friction and table size</td><td>Measured ranges, plus tuned estimates</td></tr>
+<tr><td>Table conditions</td><td>Four presets that change rolling and sliding friction, rails and table size; ball cleanliness (throw) set separately from Alciatore's clean-vs-dirty throw test</td><td>Measured ranges, plus tuned estimates</td></tr>
 </tbody></table></div>
 
 <h2>How honest is it?</h2>
@@ -102,7 +102,7 @@ th{font:600 14px 'Barlow Condensed',sans-serif;color:var(--mute)}
 <li>The 90° rule, corrected for throw and restitution.</li>
 <li>The 30° rule, giving 33.6°.</li>
 </ul>
-<p>The tests in <code>tests/validate.mjs</code> check all of these. Two kinds of value are estimates, not measurements: the slower table presets and the dirty-ball friction multiplier. The <a href="https://github.com/billhowe/pool-aim-trainer/blob/main/PHYSICS.md">physics notes</a> mark each one.</p>
+<p>The tests in <code>tests/validate.mjs</code> check all of these. Two kinds of value are estimates, not measurements: the slower table presets and the top of the dirty-ball range. The <a href="https://github.com/billhowe/pool-aim-trainer/blob/main/PHYSICS.md">physics notes</a> mark each one.</p>
 
 <h2>The shot simulator</h2>
 <p>In the <a href="https://claude.ai/artifact/Lf46Ldeoop5D62Cm4fyikJ">shot simulator</a> (on claude.ai, because it needs Claude) you describe a shot in plain words, or by voice where it's available. Claude reads the description and converts it into table coordinates, tip position, speed and aim, and lists what it assumed. The same physics engine then plays the shot. Claude is only used to read the description. The outcome always comes from the simulation.</p>

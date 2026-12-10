@@ -60,7 +60,8 @@ function customShot(table, setup, aim) {
 self.onmessage = (e) => {
   const { id, settings, seed, custom } = e.data;
   const shaft = shaftKey(settings.shaft);
-  const P = applyConditions({ ...DEFAULTS, bbModel: settings.model, endMass: SHAFTS[shaft].endMass }, settings.cond);
+  const ballK = Number.isFinite(settings.ballK) ? settings.ballK : 1;
+  const P = { ...applyConditions({ ...DEFAULTS, bbModel: settings.model, endMass: SHAFTS[shaft].endMass }, settings.cond), throwK: ballK };
   const table = buildTable(P);
   const t0 = performance.now();
   let shot;
@@ -76,6 +77,7 @@ self.onmessage = (e) => {
     shot.model = settings.model;
     shot.cond = settings.cond;
     shot.shaft = shaft;
+    shot.ballK = ballK;
   }
   self.postMessage({ id, shot });
 };

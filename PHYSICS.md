@@ -257,16 +257,15 @@ None of this affects the simulated shot, which starts from the impact.
 
 ## 9. Table conditions
 
-Each shot is played on one of five presets (random by default, fixed in
+Each shot is played on one of four presets (random by default, fixed in
 Settings). The overlay names the preset and shows its real parameters.
 
-| Preset | Table speed 1/μ_eff | Lag time, one length | Rail e (scale on measured curve) | Sliding μs | Ball friction × | Table |
-|---|---|---|---|---|---|---|
-| Fast: new tournament worsted | 88 | 6.7 s | ×1.00 | 0.20 | 1.0 | 9 ft |
-| Standard: broken-in worsted | 70 | 6.0 s | ×0.97 | 0.20 | 1.0 | 9 ft |
-| Slow: old cloth, humid | 56 | 5.3 s | ×0.90 | 0.22 | 1.15 | 9 ft |
-| Dirty balls | 66 | 5.8 s | ×0.97 | 0.20 | 1.6 | 9 ft |
-| Bar box: napped wool, 7 ft | 46 | 4.2 s | ×0.92 | 0.25 | 1.2 | 7 ft (78 × 39 in) |
+| Preset | Table speed 1/μ_eff | Lag time, one length | Rail e (scale on measured curve) | Sliding μs | Table |
+|---|---|---|---|---|---|
+| Fast: new tournament worsted | 88 | 6.7 s | ×1.00 | 0.20 | 9 ft |
+| Standard: broken-in worsted | 70 | 6.0 s | ×0.97 | 0.20 | 9 ft |
+| Slow: old cloth, humid | 56 | 5.3 s | ×0.90 | 0.22 | 9 ft |
+| Bar box: napped wool, 7 ft | 46 | 4.2 s | ×0.92 | 0.25 | 7 ft (78 × 39 in) |
 
 "Table speed" is Shepard's measure (P1.5): 1/μ_eff, where μ_eff g is the
 rolling deceleration. "Lag time" is how long a ball takes to roll exactly one
@@ -281,19 +280,39 @@ table length and stop: t = √(2d / μ_eff g).
 - *Rail restitution:* the measured curve in section 5 is the base. Dr. Dave
   lists the overall range as 0.6–0.9, and the scales for tired rails are
   estimates.
-- *Ball friction multiplier:* Alciatore reports that dirty or chalk-smudged
-  balls throw noticeably more than clean polished balls. No published fit
-  exists for this, so the multipliers are estimates.
-
-All five can be changed in `CONDITIONS` in `src/physics.js`. A real table can
+All four can be changed in `CONDITIONS` in `src/physics.js`. A real table can
 be calibrated by timing a one-length lag: μ_eff = 2d / (g t²).
 
 Some faint visual cues go with the presets:
 
 - Napped bar cloth has a fuzzier felt with chalk specks.
-- Slow and dirty tables have a little chalk dust.
-- Dirty balls carry light grime and chalk marks and have a duller finish.
+- Slow tables have a little chalk dust.
 - The cloth colour is random and has no physical effect.
+
+### Ball condition (separate from the table, since 2026-12-10)
+
+Ball cleanliness scales the measured ball-ball friction, and so throw. It is
+calibrated to Alciatore's clean-versus-dirty test
+([Billiards Digest, Aug 2014](https://billiards.colostate.edu/bd_articles/2014/aug14.pdf),
+Table 1, the same 45° cut each time): used, uncleaned balls threw 4.9°, balls
+cleaned with a pool-ball cleaner 3.6°, and balls with chalk at the contact
+points 11.6° ("cling"). The model gives 4.8° for a slow 45° stun cut at ×1.0,
+so:
+
+| Balls | Friction × | Throw, slow 45° stun cut |
+|---|---|---|
+| Clean (just cleaned) | 0.73 | 3.6° |
+| Used (typical) | 1.0 | 4.8° |
+| Dirty | 1.8 | 8.3° |
+
+Random (the default) draws uniformly from ×0.73 to ×1.8 for each shot. Chalk
+cling at 11.6° is beyond this model: the no-slip limit for that shot is 8.3°,
+so cling would need a friction model that can exceed gearing, which nobody has
+published. Dirt shows faintly: grime and chalk specks in proportion, and a
+duller finish.
+
+Effect on how often throw decides a shot (medium difficulty, 40 shots each):
+clean 1, used 3, dirty 8. Median throw 1.2°, 1.5° and 2.5°.
 
 ## Pattern report
 

@@ -22,7 +22,7 @@ PARAMETERS
 - speed: cue ball speed in m/s just after the hit. Soft touch 0.4, slow 0.7, medium 1.3, medium-firm 1.9, fast 2.6, power 3.5. Lag speed about 0.8.
 - elevation_deg: cue elevation, usually 3-6; more if jacked up over a ball or rail; 10-30 for "masse-ish".
 - aim: {"mode": "make" | "ghost" | "offset", "offset_mm": number}. "make" (default) means the shooter aims correctly for the conditions, as a pro would, compensating for squirt and throw. "ghost" means they aim straight at the ghost ball with no allowance. "offset" means they cut it thinner (+mm) or thicker (-mm) than the correct aim, e.g. "overcut it a bit" ~ +4, "hit it a hair thick" ~ -2.
-- conditions: one of "fast", "standard", "slow", "dirty", "bar" (bar = 7 ft bar box). Default "standard".
+- conditions: one of "fast", "standard", "slow", "bar" (bar = 7 ft bar box). Default "standard". (Ball cleanliness is set separately.)
 - assumptions: one short sentence listing anything you had to guess.
 
 Return exactly: {"cue_ball":{"x":..,"y":..},"object_ball":{"x":..,"y":..},"object_ball_number":..,"pocket":"..","tip":{"side":..,"height":..},"speed":..,"elevation_deg":..,"aim":{"mode":"..","offset_mm":..},"conditions":"..","assumptions":".."}`;
@@ -107,7 +107,7 @@ export async function init(app) {
     const { strike, makeBall } = await import('./physics.js');
     const probe = makeBall(0, 0, 0);
     setup.V0 = setup.speed / strike(probe, { theta: 0, a: setup.a, b: setup.b, V0: 1, el: setup.el }, DEFAULTS).speed;
-    const shot = await app.workerCall({ custom: { setup, aim }, settings: { model: app.settings.model, cond, shaft: app.pickShaft() } });
+    const shot = await app.workerCall({ custom: { setup, aim }, settings: { model: app.settings.model, cond, shaft: app.pickShaft(), ballK: app.pickBallK() } });
     go.disabled = false;
     if (!shot) { say('The simulation failed for that setup.', true); return; }
     shot.num = n;

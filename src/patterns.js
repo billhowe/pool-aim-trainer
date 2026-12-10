@@ -35,12 +35,13 @@ function biasOf(e) {
 }
 
 const GROUPS = [
-  ['Cut angle', (e) => (e.cut < 3 ? 'Straight in (under 3°)' : e.cut < 15 ? 'Small cut (3–15°)' : e.cut < 35 ? 'Medium cut (15–35°)' : 'Thin cut (35° and up)')],
+  ['Cut angle', (e) => (e.cut < 8 ? 'Nearly straight (under 8°)' : e.cut < 15 ? 'Small cut (8–15°)' : e.cut < 35 ? 'Medium cut (15–35°)' : 'Thin cut (35° and up)')],
   ['Distance, cue ball to object ball', (e) => (e.dist < 0.6 ? 'Short (under 0.6 m)' : e.dist < 1.2 ? 'Medium (0.6–1.2 m)' : 'Long (1.2 m and up)')],
   ['Speed', (e) => e.speedWord],
   ['Side spin', (e) => (Math.abs(e.a) < 0.1 ? 'No side spin' : e.inside ? 'Inside english' : 'Outside english')],
   ['Top or bottom', (e) => (e.b < -0.15 ? 'Draw' : e.b > 0.15 ? 'Follow' : 'Centre (stun)')],
   ['Table', (e) => e.condName],
+  ['Balls', (e) => (e.ballK == null ? null : e.ballK < 0.87 ? 'Clean balls' : e.ballK < 1.3 ? 'Used balls' : 'Dirty balls')],
   ['Shaft', (e) => e.shaftName],
 ];
 
@@ -57,11 +58,12 @@ function stats(rows) {
 
 const f2 = (x) => (x > 0 ? '+' : '') + x.toFixed(2);
 const ORDER = {
-  'Cut angle': ['Straight in (under 3°)', 'Small cut (3–15°)', 'Medium cut (15–35°)', 'Thin cut (35° and up)'],
+  'Cut angle': ['Nearly straight (under 8°)', 'Small cut (8–15°)', 'Medium cut (15–35°)', 'Thin cut (35° and up)'],
   'Distance, cue ball to object ball': ['Short (under 0.6 m)', 'Medium (0.6–1.2 m)', 'Long (1.2 m and up)'],
   Speed: ['Soft touch', 'Slow', 'Medium', 'Fast', 'Power'],
   'Side spin': ['No side spin', 'Inside english', 'Outside english'],
   'Top or bottom': ['Draw', 'Centre (stun)', 'Follow'],
+  Balls: ['Clean balls', 'Used balls', 'Dirty balls'],
 };
 function leanWord(m, straight) {
   if (straight) return m > 0 ? 'miss right' : 'miss left';
@@ -88,7 +90,7 @@ export function renderReport(el) {
       const rs = buckets.get(k);
       const s = stats(rs);
       const rest = stats(log.filter((e) => !rs.includes(e)));
-      const straight = k.startsWith('Straight');
+      const straight = k.startsWith('Nearly straight');
       const lean = s.nb ? (Math.abs(s.m) < 0.05 ? 'none' : `${leanWord(s.m, straight)} ${Math.abs(s.m).toFixed(2)}`) : '–';
       rows.push(`<tr${s.sig ? ' class="sig"' : ''}><td>${esc(k)}</td><td>${s.n}</td><td>${Math.round((100 * s.right) / s.n)}%</td><td>${lean}${s.sig ? ' ●' : ''}</td></tr>`);
       // A finding is a group that differs from all your other shots, so one

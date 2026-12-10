@@ -48,17 +48,16 @@ export const DEFAULTS = {
 // PHYSICS.md section 9 for where the numbers come from and how firm they are.
 // tableSpeed is Shepard's 1/mu_eff (P1.5): higher is faster.
 export const CONDITIONS = {
-  fast: { name: 'Fast', desc: 'New tournament worsted cloth, clean balls', size: 9, tableSpeed: 88, muS: 0.20, eK: 1.0, throwK: 1.0 },
-  standard: { name: 'Standard', desc: 'Broken-in worsted cloth, clean balls', size: 9, tableSpeed: 70, muS: 0.20, eK: 0.97, throwK: 1.0 },
-  slow: { name: 'Slow', desc: 'Older cloth on a humid night, tired rails', size: 9, tableSpeed: 56, muS: 0.22, eK: 0.9, throwK: 1.15 },
-  dirty: { name: 'Dirty balls', desc: 'Standard cloth, balls not cleaned, chalk smudges', size: 9, tableSpeed: 66, muS: 0.20, eK: 0.97, throwK: 1.6 },
-  bar: { name: 'Bar box', desc: '7 ft coin-op table, napped wool cloth', size: 7, tableSpeed: 46, muS: 0.25, eK: 0.92, throwK: 1.2 },
+  fast: { name: 'Fast', desc: 'New tournament worsted cloth', size: 9, tableSpeed: 88, muS: 0.20, eK: 1.0 },
+  standard: { name: 'Standard', desc: 'Broken-in worsted cloth', size: 9, tableSpeed: 70, muS: 0.20, eK: 0.97 },
+  slow: { name: 'Slow', desc: 'Older cloth on a humid night, tired rails', size: 9, tableSpeed: 56, muS: 0.22, eK: 0.9 },
+  bar: { name: 'Bar box', desc: '7 ft coin-op table, napped wool cloth', size: 7, tableSpeed: 46, muS: 0.25, eK: 0.92 },
 };
 
 export function applyConditions(base, key) {
   const c = CONDITIONS[key] || CONDITIONS.standard;
   const IN = 0.0254;
-  const P = { ...base, muR: 1 / c.tableSpeed, muS: c.muS, eK: c.eK, throwK: c.throwK };
+  const P = { ...base, muR: 1 / c.tableSpeed, muS: c.muS, eK: c.eK };
   if (c.size === 7) { P.L = 78 * IN; P.W = 39 * IN; } else { P.L = 100 * IN; P.W = 50 * IN; }
   P.cond = key;
   return P;
@@ -469,3 +468,15 @@ export const SHAFTS = {
 };
 export const shaftKey = (k) => (k === 'ld' ? 'carbon' : SHAFTS[k] ? k : 'wood');
 export const TIP_R = 0.00895; // dime-radius tip (17.9 mm dome); drawing only
+
+// Ball surface condition: a multiplier on the measured ball-ball friction
+// (throwK), set from Alciatore's clean-vs-dirty throw test (Billiards Digest,
+// Aug 2014, Table 1: 45° cut, same shot each time). Used, uncleaned balls threw
+// 4.9° and balls cleaned with a pool-ball cleaner 3.6°. Our measured-friction
+// model gives 4.8° for a slow 45° stun cut at x1.0, so x1.0 = used balls and
+// x0.73 = freshly cleaned (3.6°). Above that the data jump to chalk smudges
+// (11.6°, cling), beyond this model's no-slip limit (8.3° for that shot), so
+// "dirty" is capped at x1.8 (about 8°). Random balls draw uniformly in between.
+export const BALL_K = { clean: 0.73, used: 1.0, dirty: 1.8 };
+export const ballWord = (k) => (k < 0.87 ? 'clean' : k < 1.3 ? 'used' : 'dirty');
+export const ballDirt = (k) => Math.max(0, Math.min(1, (k - BALL_K.clean) / (BALL_K.dirty - BALL_K.clean)));

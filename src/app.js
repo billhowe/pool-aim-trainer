@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { logShot, renderReport, clearLog } from './patterns.js';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -16,8 +16,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pat.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pat.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
-const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, call3: true, cue: 'random' }, store.get('settings', {}));
+const settings = Object.assign({ difficulty: 'medium', english: true, model: 'measured', speed: 1, cond: 'random', pathCB: false, pathAfter: false, preview: false, call3: true, cue: 'random', balls: 'random' }, store.get('settings', {}));
 // Cue type: 'random' (default) picks wood or carbon fiber 50/50 for each shot.
+const pickBallK = () => (BALL_K[settings.balls] ?? BALL_K.clean + Math.random() * (BALL_K.dirty - BALL_K.clean));
 const pickShaft = () => (settings.cue === 'random' || !settings.cue ? (Math.random() < 0.5 ? 'wood' : 'carbon') : shaftKey(settings.cue));
 const pickCond = () => { const k = Object.keys(CONDITIONS); return settings.cond === 'random' || !CONDITIONS[settings.cond] ? k[Math.floor(Math.random() * k.length)] : settings.cond; };
 let score = Object.assign({ right: 0, total: 0, streak: 0, best: 0 }, store.get('score', {}));
@@ -257,14 +258,15 @@ function ballTexture(color, num, stripe, dirty) {
       g.save(); g.translate(x, y); g.scale(0.5, 1); g.beginPath(); g.arc(0, 0, 14, 0, 7); g.fill(); g.restore();
     }
   }
-  if (dirty) { // faint grime blotches and a couple of chalk marks
-    for (let i = 0; i < 26; i++) {
+  if (dirty) { // faint grime blotches and chalk specks, scaled by dirt 0..1
+    const d = dirty === true ? 1 : dirty;
+    for (let i = 0; i < Math.round(30 * d); i++) {
       const x = Math.random() * 512, y = 30 + Math.random() * 196, r = 6 + Math.random() * 22;
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `rgba(90,70,40,${0.06 + Math.random() * 0.06})`); gr.addColorStop(1, 'rgba(90,70,40,0)');
+      gr.addColorStop(0, `rgba(90,70,40,${(0.05 + Math.random() * 0.06) * (0.5 + 0.5 * d)})`); gr.addColorStop(1, 'rgba(90,70,40,0)');
       g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < Math.round(4 * d); i++) {
       g.fillStyle = 'rgba(60,120,210,.22)';
       g.save(); g.translate(Math.random() * 512, 40 + Math.random() * 176); g.scale(0.5, 1);
       g.beginPath(); g.arc(0, 0, 3 + Math.random() * 3, 0, 7); g.fill(); g.restore();
@@ -280,16 +282,21 @@ const objBall = new THREE.Mesh(sphere, new THREE.MeshPhysicalMaterial({ roughnes
 for (const b of [cueBall, objBall]) { b.castShadow = true; b.receiveShadow = true; scene.add(b); }
 const objTextures = [];
 for (let n = 1; n <= 15; n++) { const [col] = BALLS[(n - 1) % 8]; objTextures.push(ballTexture(col, n, n > 8)); }
-const cueTex = { clean: cueBall.material.map, dirty: ballTexture('#fff', null, false, true) };
-function setBalls(num, dirty) {
-  if (objBall.material.map && objBall.material.map.userData.dirty) objBall.material.map.dispose();
+const cueTex = { clean: cueBall.material.map };
+// Ball dirt d in 0..1 (from the ball friction): grime and chalk specks scale
+// with d, and the gloss dulls. Kept subtle on purpose.
+function setBalls(num, d) {
+  for (const m of [objBall.material, cueBall.material]) if (m.map && m.map.userData.dirty) m.map.dispose();
   const [col] = BALLS[(num - 1) % 8];
-  const t = dirty ? ballTexture(col, num, num > 8, true) : objTextures[num - 1];
+  const dirty = d > 0.04;
+  const t = dirty ? ballTexture(col, num, num > 8, d) : objTextures[num - 1];
   if (dirty) t.userData.dirty = true;
   objBall.material.map = t;
-  cueBall.material.map = dirty ? cueTex.dirty : cueTex.clean;
+  const ct = dirty ? ballTexture('#fff', null, false, d) : cueTex.clean;
+  if (dirty) ct.userData.dirty = true;
+  cueBall.material.map = ct;
   for (const m of [objBall.material, cueBall.material]) {
-    m.clearcoat = dirty ? 0.35 : 1; m.clearcoatRoughness = dirty ? 0.35 : 0.08; m.roughness = dirty ? 0.3 : 0.18; m.needsUpdate = true;
+    m.clearcoat = 1 - 0.6 * d; m.clearcoatRoughness = 0.08 + 0.3 * d; m.roughness = 0.18 + 0.12 * d; m.needsUpdate = true;
   }
 }
 
@@ -561,7 +568,7 @@ function workerCall(msg) {
 }
 function requestShot() {
   const seed = (Math.random() * 2 ** 32) >>> 0;
-  return workerCall({ seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond(), shaft: pickShaft() } });
+  return workerCall({ seed, settings: { difficulty: settings.difficulty, english: settings.english, model: settings.model, cond: pickCond(), shaft: pickShaft(), ballK: pickBallK() } });
 }
 let nextShot = null; // promise of the following shot
 let shot = null;
@@ -589,19 +596,19 @@ function placeCue(setup, theta, pull) {
 
 function showShot(s) {
   shot = s;
-  P = applyConditions({ ...DEFAULTS, endMass: SHAFTS[shaftKey(s.shaft)].endMass }, s.cond);
+  P = { ...applyConditions({ ...DEFAULTS, endMass: SHAFTS[shaftKey(s.shaft)].endMass }, s.cond), throwK: s.ballK ?? 1 };
   TABLE = buildTable(P);
   L = P.L; W = P.W;
   buildTableMeshes();
   const C = CONDITIONS[s.cond];
   $('cName').textContent = C.name;
-  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table') + `. ${SHAFTS[shaftKey(s.shaft)].name}.`;
-  $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${C.throwK.toFixed(2)}`;
+  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table') + `. ${ballWord(s.ballK ?? 1)[0].toUpperCase() + ballWord(s.ballK ?? 1).slice(1)} balls. ${SHAFTS[shaftKey(s.shaft)].name}.`;
+  $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${(s.ballK ?? 1).toFixed(2)}`;
   shot.num = s.num || 1 + Math.floor(Math.random() * 15);
   const cloth = CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
   shot.clothName = cloth.name;
-  setCloth(cloth.c, { slow: 'dusty', dirty: 'dusty', bar: 'napped' }[s.cond] || 'clean');
-  setBalls(shot.num, s.cond === 'dirty' || s.cond === 'bar');
+  setCloth(cloth.c, { slow: 'dusty', bar: 'napped' }[s.cond] || 'clean');
+  setBalls(shot.num, ballDirt(s.ballK ?? 1));
   setShaftLook(shaftKey(s.shaft));
   const { setup, theta } = s;
   // Random resting orientations; the simulation's rotation is applied on top
@@ -669,11 +676,11 @@ async function newShot() {
 // edge nearer the object ball's centre. A miss from inside the window (the
 // cue ball or a cushion interfered after contact) has no side, so either
 // side call counts as right.
-// Near-straight shots (cut under 3 degrees) have no clear thick or thin, so
+// Near-straight shots (cut under 8 degrees) have no clear thick or thin, so
 // the call is which side of the pocket the object ball misses, as the shooter
 // sees it. Aiming left of the window (counter-clockwise, higher angle) hits
 // the object ball left of centre and sends it right, and vice versa.
-const STRAIGHT_CUT = 3;
+const STRAIGHT_CUT = 8;
 function isStraight(s) { return Math.abs(s.setup.cut) < STRAIGHT_CUT; }
 function truth(s) {
   if (s.outcome.made) return 'in';
@@ -719,6 +726,7 @@ function finish() {
       speed: shot.cbSpeed, speedWord: powerWord(shot.cbSpeed), a: su.a, b: su.b, el: su.el / DEG,
       inside: su.a * cutSign < 0, cond: shot.cond, condName: CONDITIONS[shot.cond].name,
       shaft: shaftKey(shot.shaft), shaftName: SHAFTS[shaftKey(shot.shaft)].name, difficulty: settings.difficulty,
+      ballK: shot.ballK ?? 1,
       eff: shot.effects ? { throw: shot.effects.throw, squirt: shot.effects.squirt, swerve: shot.effects.swerve, cue: shot.effects.cue } : null,
     });
   }
@@ -881,6 +889,7 @@ bindSel('optEng', 'english', (v) => v === 'on', (v) => (v ? 'on' : 'off'));
 bindSel('optModel', 'model', (v) => v, (v) => v);
 bindSel('optSpeed', 'speed', (v) => +v, (v) => String(v));
 bindSel('optCond', 'cond', (v) => v, (v) => v);
+bindSel('optBalls', 'balls', (v) => v, (v) => v);
 bindSel('optShaft', 'cue', (v) => v, (v) => v);
 bindSel('optCall', 'call3', (v) => v === 'side', (v) => (v ? 'side' : 'inout'));
 $('optCall').addEventListener('change', setBetButtons);
@@ -947,6 +956,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js').then((m) => m.init({ workerCall, pickShaft, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
