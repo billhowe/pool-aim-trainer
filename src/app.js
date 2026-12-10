@@ -419,17 +419,52 @@ function powerWord(v) { return v < 0.45 ? 'Soft touch' : v < 0.9 ? 'Slow' : v < 
 
 // ------------------------------------------------------------------ camera rig
 let rig = null; // { eye, fwd, baseYaw, basePitch }
-let look = { yaw: 0, pitch: 0 };
+let look = { yaw: 0, pitch: 0, rise: 0, side: 0 };
 function setCamera() {
   if (!rig) return;
   const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
   const hf = 50 * DEG; // about a normal-lens view; wider lenses shrink the balls
   camera.fov = Math.min(80, Math.max(34, 2 * Math.atan(Math.tan(hf / 2) / aspect) / DEG));
   camera.aspect = aspect; camera.updateProjectionMatrix();
-  camera.position.set(...rig.eye);
-  const yaw = rig.yaw + look.yaw, pitch = rig.pitch + look.pitch;
+  const yaw = rig.yaw, pitch = rig.pitch;
   const d = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch)];
-  camera.lookAt(rig.eye[0] + d[0], rig.eye[1] + d[1], rig.eye[2] + d[2]);
+  if ((look.rise <= 0 && look.side === 0) || !rig.mid) {
+    camera.position.set(...rig.eye);
+    camera.lookAt(rig.eye[0] + d[0], rig.eye[1] + d[1], rig.eye[2] + d[2]);
+    return;
+  }
+  // Temporary views, orbiting about the middle of the cue ball - object ball
+  // line: rise lifts the eye to 65 degrees above the table (standing over the
+  // shot); side swings it up to 90 degrees around for a side view. Both start
+  // exactly at the cue view, and the aim never changes.
+  const er = smooth(look.rise), es = Math.sign(look.side) * smooth(Math.abs(look.side));
+  const pv = [rig.mid[0], rig.mid[1], R];
+  const v0 = rig.eye.map((x, i) => x - pv[i]);
+  const h0 = Math.hypot(v0[0], v0[1]);
+  const az = Math.atan2(v0[1], v0[0]) + es * Math.PI / 2;
+  const el0 = Math.atan2(v0[2], h0);
+  const el = el0 + (65 * DEG - el0) * er;
+  const dist = Math.hypot(h0, v0[2]) * (1 + 0.3 * er + 0.25 * Math.abs(es));
+  const eye = [pv[0] + dist * Math.cos(el) * Math.cos(az), pv[1] + dist * Math.cos(el) * Math.sin(az), pv[2] + dist * Math.sin(el)];
+  const ahead = h0;
+  const t0 = [rig.eye[0] + d[0] * ahead, rig.eye[1] + d[1] * ahead, rig.eye[2] + d[2] * ahead];
+  const w = Math.max(er, Math.abs(es));
+  const tgt = t0.map((v, i) => v + (pv[i] - v) * w);
+  camera.position.set(...eye);
+  camera.lookAt(...tgt);
+}
+const smooth = (x) => x * x * (3 - 2 * x);
+// The raised and side views are temporary: while a finger, mouse button,
+// scroll or down-arrow holds them the view stays; let go and it sinks back to
+// the cue view in about half a second.
+const riseHold = { drag: false, key: false, wheelUntil: 0 };
+let riseLast = 0;
+function sinkRise(now) {
+  const dt = Math.min(0.05, (now - (riseLast || now)) / 1000); riseLast = now;
+  if ((look.rise <= 0 && look.side === 0) || riseHold.drag || riseHold.key || now < riseHold.wheelUntil) return;
+  look.rise = Math.max(0, look.rise - dt * 2.2);
+  look.side = look.side > 0 ? Math.max(0, look.side - dt * 2.2) : Math.min(0, look.side + dt * 2.2);
+  setCamera();
 }
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -441,17 +476,21 @@ window.addEventListener('resize', resize);
 // drag to look
 {
   let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+  // While held, a vertical drag stands you up over the shot (down = rise) and a
+  // horizontal drag swings round for a side view; half the screen is the full
+  // range of each. Let go and the view sinks back to the cue.
+  canvas.addEventListener('pointerdown', (e) => { riseHold.drag = true; drag = { x: e.clientX, y: e.clientY, side: look.side, rise: look.rise }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const k = (camera.fov * DEG) / canvas.clientHeight;
-    look.yaw = Math.max(-1.2, Math.min(1.2, drag.yaw + (e.clientX - drag.x) * k));
-    look.pitch = Math.max(-0.6, Math.min(0.5, drag.pitch + (e.clientY - drag.y) * k));
+    look.side = Math.max(-1, Math.min(1, drag.side - (e.clientX - drag.x) / (0.5 * canvas.clientWidth)));
+    look.rise = Math.max(0, Math.min(1, drag.rise + (e.clientY - drag.y) / (0.5 * canvas.clientHeight)));
     setCamera();
   });
-  const end = () => { drag = null; canvas.style.cursor = 'grab'; };
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); look.rise = Math.max(0, Math.min(1, look.rise + e.deltaY / 600)); look.side = Math.max(-1, Math.min(1, look.side - e.deltaX / 600)); riseHold.wheelUntil = performance.now() + 700; setCamera(); }, { passive: false });
+  const end = () => { drag = null; riseHold.drag = false; canvas.style.cursor = 'grab'; };
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
-  canvas.addEventListener('dblclick', () => { look = { yaw: 0, pitch: 0 }; setCamera(); });
+  canvas.addEventListener('dblclick', () => { look = { yaw: 0, pitch: 0, rise: 0, side: 0 }; setCamera(); });
 }
 
 // ------------------------------------------------------------------ path overlays
@@ -586,8 +625,8 @@ function showShot(s) {
   const dOb = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]);
   const ahead = back + Math.min(dOb, 1.6) * 0.8;
   const pitch = -Math.atan2(eye[2] - R, ahead) - 2 * DEG;
-  rig = { eye, yaw: theta, pitch };
-  look = { yaw: 0, pitch: 0 };
+  rig = { eye, yaw: theta, pitch, mid: [(setup.cb[0] + setup.ob[0]) / 2, (setup.cb[1] + setup.ob[1]) / 2] };
+  look = { yaw: 0, pitch: 0, rise: 0, side: 0 };
   setCamera();
   void d;
   // HUD
@@ -661,7 +700,7 @@ function startPlayback() {
   phase = 'play';
   updatePaths();
   play = { t0: performance.now(), stroke: 0.55, frames: shot.outcome.sim.frames, drop: [null, null] };
-  look = { yaw: look.yaw, pitch: look.pitch };
+  look = { yaw: 0, pitch: 0, rise: look.rise, side: look.side };
 }
 
 function finish() {
@@ -761,6 +800,7 @@ function applyFrame(f, tSim) {
 
 function tick(now) {
   requestAnimationFrame(tick);
+  sinkRise(now);
   if (phase === 'play' && play) {
     const el = (now - play.t0) / 1000;
     const { setup, theta } = shot;
@@ -873,6 +913,7 @@ for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
   $(id).onclick = () => { settings[key] = !settings[key]; store.set('settings', settings); updatePaths(); };
 }
 $('resetScore').onclick = () => { score = { right: 0, total: 0, streak: 0, best: 0 }; store.set('score', score); renderScore(); };
+window.addEventListener('keyup', (e) => { if (e.key === 'ArrowDown') riseHold.key = false; });
 window.addEventListener('keydown', (e) => {
   if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName)) return;
   if (MODE === 'describe' && e.key.toLowerCase() !== 'r' && e.key !== 'Escape') return;
@@ -885,7 +926,8 @@ window.addEventListener('keydown', (e) => {
     if (btn) btn.click();
   }
   else if (phase === 'done' && (k === ' ' || k === 'enter')) { e.preventDefault(); newShot(); }
-  else if (k === 'r') { look = { yaw: 0, pitch: 0 }; setCamera(); }
+  else if (k === 'arrowdown') { e.preventDefault(); riseHold.key = true; look.rise = Math.min(1, look.rise + 0.25); setCamera(); }
+  else if (k === 'r') { look = { yaw: 0, pitch: 0, rise: 0, side: 0 }; setCamera(); }
   else if (k === 'escape') { $('settings').style.display = 'none'; if ($('rep')) $('rep').style.display = 'none'; }
 });
 
@@ -895,4 +937,4 @@ drawMap(null);
 requestAnimationFrame(tick);
 if (MODE === 'describe') import('./describe.js').then((m) => m.init({ workerCall, pickShaft, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
-window.__pat = { get shot() { return shot; }, get phase() { return phase; }, bet, showShot };
+window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
