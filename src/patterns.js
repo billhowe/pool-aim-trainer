@@ -37,6 +37,7 @@ function biasOf(e) {
 const GROUPS = [
   ['Cut angle', (e) => (e.cut < 8 ? 'Nearly straight (under 8°)' : e.cut < 15 ? 'Small cut (8–15°)' : e.cut < 35 ? 'Medium cut (15–35°)' : 'Thin cut (35° and up)')],
   ['Distance, cue ball to object ball', (e) => (e.dist < 0.6 ? 'Short (under 0.6 m)' : e.dist < 1.2 ? 'Medium (0.6–1.2 m)' : 'Long (1.2 m and up)')],
+  ['Distance, object ball to pocket', (e) => (e.pdist == null ? null : e.pdist < 0.5 ? 'Near the pocket (under 0.5 m)' : e.pdist < 1.2 ? 'Mid-table (0.5–1.2 m)' : 'Far (1.2 m and up)')],
   ['Speed', (e) => e.speedWord],
   ['Side spin', (e) => (Math.abs(e.a) < 0.1 ? 'No side spin' : e.inside ? 'Inside english' : 'Outside english')],
   ['Top or bottom', (e) => (e.b < -0.15 ? 'Draw' : e.b > 0.15 ? 'Follow' : 'Centre (stun)')],
@@ -60,6 +61,7 @@ const f2 = (x) => (x > 0 ? '+' : '') + x.toFixed(2);
 const ORDER = {
   'Cut angle': ['Nearly straight (under 8°)', 'Small cut (8–15°)', 'Medium cut (15–35°)', 'Thin cut (35° and up)'],
   'Distance, cue ball to object ball': ['Short (under 0.6 m)', 'Medium (0.6–1.2 m)', 'Long (1.2 m and up)'],
+  'Distance, object ball to pocket': ['Near the pocket (under 0.5 m)', 'Mid-table (0.5–1.2 m)', 'Far (1.2 m and up)'],
   Speed: ['Soft touch', 'Slow', 'Medium', 'Fast', 'Power'],
   'Side spin': ['No side spin', 'Inside english', 'Outside english'],
   'Top or bottom': ['Draw', 'Centre (stun)', 'Follow'],
@@ -81,6 +83,7 @@ function leanBoth(m, straight) {
 const WHEN = {
   'Nearly straight (under 8°)': 'On nearly straight shots', 'Small cut (8–15°)': 'On small cuts (8–15°)',
   'Medium cut (15–35°)': 'On medium cuts (15–35°)', 'Thin cut (35° and up)': 'On thin cuts (35° and up)',
+  'Near the pocket (under 0.5 m)': 'With the object ball near the pocket (under 0.5 m)', 'Mid-table (0.5–1.2 m)': 'With the object ball 0.5–1.2 m from the pocket', 'Far (1.2 m and up)': 'With the object ball far from the pocket (1.2 m and up)',
   'Short (under 0.6 m)': 'On short shots (under 0.6 m)', 'Medium (0.6–1.2 m)': 'At medium distance (0.6–1.2 m)', 'Long (1.2 m and up)': 'On long shots (1.2 m and up)',
   'Soft touch': 'At soft-touch speed', Slow: 'At slow speed', Medium: 'At medium speed', Fast: 'At fast speed', Power: 'At power speed',
   'No side spin': 'With no side spin', 'Inside english': 'With inside english', 'Outside english': 'With outside english',

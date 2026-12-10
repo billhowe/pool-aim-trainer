@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=fd7fe51d7f';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=fd7fe51d7f';
+import { logShot, renderReport, clearLog } from './patterns.js?v=7afa98dbc0';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=7afa98dbc0';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -560,7 +560,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=fd7fe51d7f', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=7afa98dbc0', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -723,6 +723,7 @@ function finish() {
     logShot({
       t: Date.now(), call: shot.call, truth: truth(shot), right,
       cut: Math.abs(su.cut), dist: Math.hypot(su.ob[0] - su.cb[0], su.ob[1] - su.cb[1]),
+      pdist: TABLE.pockets[su.pocket] ? Math.hypot(TABLE.pockets[su.pocket].C[0] - su.ob[0], TABLE.pockets[su.pocket].C[1] - su.ob[1]) : null,
       speed: shot.cbSpeed, speedWord: powerWord(shot.cbSpeed), a: su.a, b: su.b, el: su.el / DEG,
       inside: su.a * cutSign < 0, cond: shot.cond, condName: CONDITIONS[shot.cond].name,
       shaft: shaftKey(shot.shaft), shaftName: SHAFTS[shaftKey(shot.shaft)].name, difficulty: settings.difficulty,
@@ -969,6 +970,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=fd7fe51d7f').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=7afa98dbc0').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
