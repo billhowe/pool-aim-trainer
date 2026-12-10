@@ -127,14 +127,18 @@ export function renderReport(el) {
       const rest = stats(log.filter((e) => !rs.includes(e)));
       const straight = k.startsWith('Nearly straight');
       const lean = s.nb ? (Math.abs(s.m) < 0.05 ? 'none' : `${leanBoth(s.m, straight)} ${Math.abs(s.m).toFixed(2)}`) : '–';
-      rows.push(`<tr${s.sig ? ' class="sig"' : ''}><td>${esc(k)}</td><td>${s.n}</td><td>${Math.round((100 * s.right) / s.n)}%</td><td>${lean}${s.sig ? ' ●' : ''}</td></tr>`);
-      // A finding is a group that differs from all your other shots, so one
-      // overall lean does not show up in every row. 2.5 sigma, because many
-      // groups are compared at once.
+      // A yellow row is always a Big finding. A group qualifies if its lean
+      // differs from all your other shots (2.5 sigma, since many groups are
+      // compared), or, when you have no overall lean, if its own lean is
+      // clear (2 sigma, 6+ shots). With an overall lean, groups that merely
+      // share it are covered by the overall line instead.
       const seD = Math.hypot(s.se, rest.se);
       const z = Number.isFinite(seD) && seD > 0 ? Math.abs(s.m - rest.m) / seD : 0;
-      if (s.nb >= 8 && rest.nb >= 8 && z > 2.5 && Math.abs(s.m) >= 0.15) {
-        findings.push({ z, text: `<b>${when(k)}, you tend to ${leanWord(s.m, straight)}: ${fixWord(s.m, straight)}.</b> <span class="mute">${straight ? '' : (s.m > 0 ? 'Lean thick. ' : 'Lean thin. ')}${s.nb} shots, ${f2(s.m)} ± ${s.se.toFixed(2)}, against ${f2(rest.m)} on the rest.</span>` });
+      const differs = s.nb >= 8 && rest.nb >= 8 && z > 2.5 && Math.abs(s.m) >= 0.15;
+      const hit = differs || (s.sig && !all.sig);
+      rows.push(`<tr${hit ? ' class="sig"' : ''}><td>${esc(k)}</td><td>${s.n}</td><td>${Math.round((100 * s.right) / s.n)}%</td><td>${lean}${hit ? ' ●' : ''}</td></tr>`);
+      if (hit) {
+        findings.push({ z: differs ? z : Math.abs(s.m) / s.se, text: `<b>${when(k)}, you tend to ${leanWord(s.m, straight)}: ${fixWord(s.m, straight)}.</b> <span class="mute">${straight ? '' : (s.m > 0 ? 'Lean thick. ' : 'Lean thin. ')}${s.nb} shots, ${f2(s.m)} ± ${s.se.toFixed(2)}${differs ? `, against ${f2(rest.m)} on the rest` : ''}.</span>` });
       }
     }
     tables.push(`<h4>${esc(title)}</h4><table><tr><th></th><th>Shots</th><th>Right</th><th>Tendency</th></tr>${rows.join('')}</table>`);
@@ -178,8 +182,8 @@ export function renderReport(el) {
   const overallLean = all.nb ? (all.sig ? `Overall you tend to <b>${leanWord(all.m, false)}: ${fixWord(all.m, false)}</b> (lean ${all.m > 0 ? 'thick' : 'thin'} ${f2(all.m)} ± ${all.se.toFixed(2)} over ${all.nb} shots).` : `No overall tendency yet (${f2(all.m)} ± ${all.se.toFixed(2)}).`) : '';
   el.innerHTML = `
     <p><b>${all.n}</b> shots logged, <b>${Math.round((100 * all.right) / all.n)}%</b> called right. ${overallLean}</p>
-    ${findings.length ? `<h4>Big findings</h4><ul class="find">${findings.slice(0, 6).map((f) => `<li>${f.text}</li>`).join('')}</ul>` : '<p class="mute">No group stands out from the rest yet. A group is listed here once it has at least 8 shots and its lean differs from your other shots by more than 2.5 times the uncertainty; expect that to take 50 to 100 shots.</p>'}
-    <p class="mute"><b>Lean thick = undercut</b>: your eye accepts aims that are too thick (or calls good ones thin), so you would miss on the thick side: cut more. <b>Lean thin = overcut</b>: cut less. On nearly straight shots it is the side of the pocket you would miss. The number is the average per shot, from −2 to +2. ● marks a tendency more than twice its uncertainty.</p>
+    ${findings.length ? `<h4>Big findings</h4><ul class="find">${findings.map((f) => `<li>${f.text}</li>`).join('')}</ul>` : '<p class="mute">No group stands out from the rest yet. A group is listed here once it has at least 8 shots and its lean differs from your other shots by more than 2.5 times the uncertainty; expect that to take 50 to 100 shots.</p>'}
+    <p class="mute"><b>Lean thick = undercut</b>: your eye accepts aims that are too thick (or calls good ones thin), so you would miss on the thick side: cut more. <b>Lean thin = overcut</b>: cut less. On nearly straight shots it is the side of the pocket you would miss. The number is the average per shot, from −2 to +2. Yellow rows (●) are the ones listed under Big findings.</p>
     ${centreLine}
     ${tables.join('')}`;
 }

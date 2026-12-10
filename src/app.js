@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=f9ff35f1e3';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=f9ff35f1e3';
+import { logShot, renderReport, clearLog } from './patterns.js?v=a364ec75b1';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=a364ec75b1';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -258,18 +258,19 @@ function ballTexture(color, num, stripe, dirty) {
       g.save(); g.translate(x, y); g.scale(0.5, 1); g.beginPath(); g.arc(0, 0, 14, 0, 7); g.fill(); g.restore();
     }
   }
-  if (dirty) { // faint grime blotches and chalk specks, scaled by dirt 0..1
+  if (dirty) { // grime film, blotches and chalk smudges, scaled by dirt 0..1
     const d = dirty === true ? 1 : dirty;
-    for (let i = 0; i < Math.round(30 * d); i++) {
-      const x = Math.random() * 512, y = 30 + Math.random() * 196, r = 6 + Math.random() * 22;
+    g.fillStyle = `rgba(150,120,70,${0.16 * d})`; g.fillRect(0, 0, 512, 256); // overall yellowed film
+    for (let i = 0; i < Math.round(70 * d); i++) {
+      const x = Math.random() * 512, y = 20 + Math.random() * 216, r = 6 + Math.random() * 26;
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `rgba(90,70,40,${(0.05 + Math.random() * 0.06) * (0.5 + 0.5 * d)})`); gr.addColorStop(1, 'rgba(90,70,40,0)');
+      gr.addColorStop(0, `rgba(85,62,32,${(0.10 + Math.random() * 0.12) * (0.4 + 0.6 * d)})`); gr.addColorStop(1, 'rgba(85,62,32,0)');
       g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
-    for (let i = 0; i < Math.round(4 * d); i++) {
-      g.fillStyle = 'rgba(60,120,210,.22)';
-      g.save(); g.translate(Math.random() * 512, 40 + Math.random() * 176); g.scale(0.5, 1);
-      g.beginPath(); g.arc(0, 0, 3 + Math.random() * 3, 0, 7); g.fill(); g.restore();
+    for (let i = 0; i < Math.round(14 * d); i++) { // blue chalk marks
+      g.fillStyle = `rgba(50,110,210,${0.3 + 0.25 * Math.random()})`;
+      g.save(); g.translate(Math.random() * 512, 30 + Math.random() * 196); g.scale(0.5, 1);
+      g.beginPath(); g.arc(0, 0, 3 + Math.random() * 5, 0, 7); g.fill(); g.restore();
     }
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -286,6 +287,7 @@ const cueTex = { clean: cueBall.material.map };
 // Ball dirt d in 0..1 (from the ball friction): grime and chalk specks scale
 // with d, and the gloss dulls. Kept subtle on purpose.
 function setBalls(num, d) {
+  setTipDirt(d);
   for (const m of [objBall.material, cueBall.material]) if (m.map && m.map.userData.dirty) m.map.dispose();
   const [col] = BALLS[(num - 1) % 8];
   const dirty = d > 0.04;
@@ -365,12 +367,34 @@ function placeBridge(setup, theta) {
 const mapC = $('map'), mapG = mapC.getContext('2d');
 const tipC = $('tip'), tipG = tipC.getContext('2d');
 
+// Grime on the inset cue ball, fixed per shot so redraws don't flicker.
+let tipDirt = { d: 0, spots: [] };
+function setTipDirt(d) {
+  const spots = [];
+  for (let i = 0; i < Math.round(26 * d); i++) {
+    const t = Math.random() * 7, q = Math.sqrt(Math.random()) * 0.9;
+    spots.push([q * Math.cos(t), q * Math.sin(t), 0.04 + Math.random() * 0.1, Math.random() < 0.18]);
+  }
+  tipDirt = { d, spots };
+}
 function drawTip(a, b) {
   const g = tipG, S = tipC.width, c = S / 2, r = S * 0.44;
   g.clearRect(0, 0, S, S);
   const grd = g.createRadialGradient(c - r * 0.3, c - r * 0.35, r * 0.1, c, c, r);
   grd.addColorStop(0, '#ffffff'); grd.addColorStop(1, '#c9c6bc');
   g.fillStyle = grd; g.beginPath(); g.arc(c, c, r, 0, 7); g.fill();
+  if (tipDirt.d > 0.04) {
+    g.save(); g.beginPath(); g.arc(c, c, r, 0, 7); g.clip();
+    g.fillStyle = `rgba(150,120,70,${0.22 * tipDirt.d})`; g.fillRect(0, 0, S, S);
+    for (const [x, y, rr, chalk] of tipDirt.spots) {
+      const px = c + x * r, py = c + y * r, pr = rr * r;
+      if (chalk) { g.fillStyle = 'rgba(50,110,210,.45)'; g.beginPath(); g.arc(px, py, pr * 0.35, 0, 7); g.fill(); continue; }
+      const gr = g.createRadialGradient(px, py, 0, px, py, pr);
+      gr.addColorStop(0, `rgba(85,62,32,${0.12 + 0.18 * tipDirt.d})`); gr.addColorStop(1, 'rgba(85,62,32,0)');
+      g.fillStyle = gr; g.fillRect(px - pr, py - pr, 2 * pr, 2 * pr);
+    }
+    g.restore();
+  }
   g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(c - r, c); g.lineTo(c + r, c); g.moveTo(c, c - r); g.lineTo(c, c + r); g.stroke();
   g.setLineDash([6, 6]); g.beginPath(); g.arc(c, c, r * 0.5, 0, 7); g.stroke(); g.setLineDash([]);
@@ -560,7 +584,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=f9ff35f1e3', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=a364ec75b1', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -602,7 +626,9 @@ function showShot(s) {
   buildTableMeshes();
   const C = CONDITIONS[s.cond];
   $('cName').textContent = C.name;
-  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table') + `. ${ballWord(s.ballK ?? 1)[0].toUpperCase() + ballWord(s.ballK ?? 1).slice(1)} balls. ${SHAFTS[shaftKey(s.shaft)].name}.`;
+  $('cDesc').textContent = C.desc + (C.size === 7 ? '' : ', 9 ft table') + `. ${SHAFTS[shaftKey(s.shaft)].name}.`;
+  { const k = s.ballK ?? 1, w = ballWord(k), dl = ballDirt(k);
+    $('cBalls').innerHTML = `<b class="bw bw-${w}">${w[0].toUpperCase() + w.slice(1)} balls</b> <span class="dm"><i style="width:${Math.round(8 + 92 * dl)}%"></i></span>`; }
   $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${(s.ballK ?? 1).toFixed(2)}`;
   shot.num = s.num || 1 + Math.floor(Math.random() * 15);
   const cloth = CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
@@ -972,6 +998,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=f9ff35f1e3').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=a364ec75b1').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
