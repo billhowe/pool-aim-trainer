@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=e8e6545acb';
-import { initTree } from './tree.js?v=e8e6545acb';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=e8e6545acb';
+import { logShot, renderReport, clearLog } from './patterns.js?v=9689d9541d';
+import { initTree } from './tree.js?v=9689d9541d';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=9689d9541d';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -590,7 +590,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=e8e6545acb', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=9689d9541d', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -789,6 +789,10 @@ function finish() {
   $('rVerdict').style.color = made ? 'var(--in)' : 'var(--out)';
   $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${{ in: 'in', miss: 'miss', thick: 'too thick', thin: 'too thin', left: 'miss left', right: 'miss right' }[shot.call]}`;
   $('rCall').style.color = shot.scored ? 'var(--in)' : 'var(--out)';
+  // Outline the result box green for a right call, red for a wrong one, with
+  // a short pulse on a right call.
+  { const rb = $('res'); rb.classList.remove('ok', 'bad', 'pulse');
+    if (MODE !== 'describe' && shot.scored != null) { rb.classList.add(shot.scored ? 'ok' : 'bad'); if (shot.scored) { void rb.offsetWidth; rb.classList.add('pulse'); } } }
   const { win, setup } = shot;
   const dGhost = Math.hypot(setup.ob[0] - setup.cb[0], setup.ob[1] - setup.cb[1]) - 2 * R;
   const mm = (rad) => { const v = Math.abs(rad * dGhost * 1000); return v < 10 ? v.toFixed(1) : v.toFixed(0); };
@@ -1043,6 +1047,6 @@ requestAnimationFrame(tick);
 mapRot = NARROW.matches ? 1 : 0;
 try { drawMap(null, null); } catch { /* table not ready */ }
 drawTip(0, 0);
-if (MODE === 'describe') import('./describe.js?v=e8e6545acb').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=9689d9541d').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };

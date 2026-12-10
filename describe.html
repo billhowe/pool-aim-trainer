@@ -57,6 +57,8 @@ button:hover{background:rgba(255,255,255,.16)}
 #bet button{min-width:120px;font-size:20px;min-height:52px}
 #bIn{background:rgba(88,214,141,.18);border-color:rgba(88,214,141,.6)}
 #bOut,#bThin,#bThick{background:rgba(255,107,91,.16);border-color:rgba(255,107,91,.6)}
+#res.ok{border:3px solid var(--in);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 26px rgba(70,200,110,.45)}#res.bad{border:3px solid var(--out);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 18px rgba(235,80,70,.3)}#res.pulse{animation:okpulse .9s ease-out}@keyframes okpulse{0%{box-shadow:0 0 0 0 rgba(70,200,110,.9)}100%{box-shadow:0 0 0 22px rgba(70,200,110,0),0 0 26px rgba(70,200,110,.45)}}
+@media (prefers-reduced-motion:reduce){#res.pulse{animation:none}}
 #res{left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));width:min(560px,calc(100vw - 24px));padding:14px 16px;display:none}
 #res .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 #res .verdict{font:700 30px/1 'Barlow Condensed',sans-serif}
@@ -200,6 +202,6 @@ button:hover{background:rgba(255,255,255,.16)}
 <div id="status" class="hud card">Setting up a shot…</div>
 
 <script>window.PAT_MODE = "describe";</script>
-<script type="module" src="src/app.js?v=e8e6545acb"></script>
+<script type="module" src="src/app.js?v=9689d9541d"></script>
 </body>
 </html>
