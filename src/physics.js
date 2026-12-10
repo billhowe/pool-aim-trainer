@@ -133,7 +133,9 @@ export function buildTable(P = DEFAULTS) {
       kind: 'corner', C, u, noses: [N1, N2], jawEnds: [E1, E2],
       mouth: [(N1[0] + N2[0]) / 2, (N1[1] + N2[1]) / 2],
       capDepth,
-      hole: { c: [C[0] - u[0] * 0.012, C[1] - u[1] * 0.012], r: 0.068 },
+      // drawn hole: its front edge sits on the slate edge (the back of the
+      // shelf), so it never cuts into the shelf or the playing surface
+      hole: { c: [C[0] + u[0] * (capDepth - 0.068), C[1] + u[1] * (capDepth - 0.068)], r: 0.068 },
       captured: (p) => (p[0] - C[0]) * u[0] + (p[1] - C[1]) * u[1] < capDepth,
     });
   }
@@ -150,7 +152,9 @@ export function buildTable(P = DEFAULTS) {
     pockets.push({
       kind: 'side', C: S, u: n, noses: [Nm, Np], jawEnds: [Em, Ep], mouth: S,
       capDepth,
-      hole: { c: [S[0] - n[0] * 0.04, S[1] - n[1] * 0.04], r: 0.066 },
+      // drawn hole: front edge on the slate edge, sideShelf behind the mouth
+      // line (it used to reach 2.6 cm into the cloth)
+      hole: { c: [S[0] - n[0] * (P.sideShelf + 0.066), S[1] - n[1] * (P.sideShelf + 0.066)], r: 0.066 },
       captured: (p) => (p[0] - S[0]) * n[0] + (p[1] - S[1]) * n[1] < capDepth,
     });
   }

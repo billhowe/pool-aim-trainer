@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=4ea5f4359a';
-import { initTree } from './tree.js?v=4ea5f4359a';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=4ea5f4359a';
+import { logShot, renderReport, clearLog } from './patterns.js?v=580fdd7660';
+import { initTree } from './tree.js?v=580fdd7660';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=580fdd7660';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -585,7 +585,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=4ea5f4359a', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=580fdd7660', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -634,7 +634,6 @@ function showShot(s) {
   $('cCue').textContent = shaftKey(s.shaft) === 'carbon' ? 'Carbon fiber' : 'Wood';
   $('cClothN').innerHTML = `<span class="nw">speed ${C.tableSpeed}</span> · <span class="nw">lag ${lagTime(P).toFixed(1)} s</span><br><span class="nw">slide μ ${C.muS.toFixed(2)}</span><br><span class="nw">rail e ${cushionE(1, P).toFixed(2)}</span>`;
   $('cBallsN').textContent = `ball friction ×${(s.ballK ?? 1).toFixed(2)}`;
-  $('cCueN').textContent = `end mass ${Math.round(SHAFTS[shaftKey(s.shaft)].endMass * 1000)} g`;
   shot.num = s.num || 1 + Math.floor(Math.random() * 15);
   const cloth = CLOTHS.find((c) => c.name === s.cloth) || CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
   shot.clothName = cloth.name;
@@ -672,6 +671,10 @@ function showShot(s) {
   const probe = makeBall(0, 0, 0);
   const info = strike(probe, { theta: 0, a: setup.a, b: setup.b, V0: setup.V0, el: setup.el }, P);
   shot.cbSpeed = info.speed;
+  // Cue numbers: end mass, and this shot's squirt (cue ball deflection) from
+  // the side offset; zero for a centre-line hit.
+  { const sq = Math.abs(info.squirtDeg);
+    $('cCueN').innerHTML = `<span class="nw">end mass ${Math.round(SHAFTS[shaftKey(s.shaft)].endMass * 1000)} g</span><br><span class="nw">squirt ${sq < 0.05 ? '0' : sq.toFixed(1)}°${sq < 0.05 ? ' (no side)' : ''}</span>`; }
   $('pwFill').style.height = `${Math.min(100, (info.speed / 4.5) * 100)}%`;
   $('pwWord').textContent = powerWord(info.speed);
   $('pwNum').textContent = `${info.speed.toFixed(1)} m/s · cue up ${(setup.el / DEG).toFixed(0)}°`;
@@ -1021,6 +1024,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=4ea5f4359a').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=580fdd7660').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
