@@ -52,6 +52,7 @@ button:hover{background:rgba(255,255,255,.16)}
 .tg[aria-pressed=true]{background:rgba(79,179,255,.22);border-color:var(--chalk)}
 .chk{display:flex!important;grid-template-columns:none;gap:10px;align-items:center}
 .chk input{width:20px;height:20px}
+#nav{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:6px;z-index:5}#nav button{min-height:26px;padding:0 9px;font-size:12px;border-radius:13px;background:var(--glass);color:var(--chalk);border:1px solid var(--line)}
 #bet{left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:12px;padding:10px;align-items:center}
 #bet .q{font:600 18px/1.1 'Barlow Condensed',sans-serif;padding:0 6px;white-space:nowrap}
 #bet button{min-width:120px;font-size:20px;min-height:52px}
@@ -86,8 +87,12 @@ button:hover{background:rgba(255,255,255,.16)}
 #rep tr.sig td{color:#ffd27a}
 #rep .mute{color:var(--mute);font-size:12.5px}
 #rep .find li{margin:3px 0}
+#rep .find li.go{cursor:pointer;border-radius:6px;padding:3px 5px;margin:3px -5px}
+#rep .find li.go:hover{background:rgba(255,255,255,.06)}
+#rep .find .tlink{color:var(--acc,#7fc8ff);white-space:nowrap;font-size:.92em}
 #res .row{display:flex;gap:10px;flex-wrap:wrap}
 #res .row button:first-child{background:var(--chalk);color:#06131f;border-color:var(--chalk)}
+@media (max-width:760px){#res .row{gap:6px}#res .row button{padding:0 11px}}
 #status{left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;display:none;font:600 18px 'Barlow Condensed',sans-serif}
 #settings{top:70px;left:max(12px,env(safe-area-inset-left));padding:10px 14px 12px;display:none;width:300px;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;z-index:25}
 #settings .shead{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;margin:-10px -14px 8px;padding:8px 14px;background:rgba(12,20,16,.96);font:600 18px 'Barlow Condensed',sans-serif;z-index:1}
@@ -114,7 +119,9 @@ button:hover{background:rgba(255,255,255,.16)}
   #condCard .sm{font-size:11px}
   #tip{width:104px;height:104px}
   .pw .big{font-size:16px}
-  #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
+  #top{padding:6px 10px;gap:10px;top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 110px)}
+  #bet{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 28px)}
+  #nav{right:auto;left:50%;transform:translateX(-50%);bottom:max(8px,calc(env(safe-area-inset-bottom) - 6px))}
   #settings{top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px);max-height:calc(100dvh - 230px)}
   #top h1{display:none}
   .tg{font-size:13px;padding:0 8px}
@@ -140,11 +147,11 @@ button:hover{background:rgba(255,255,255,.16)}
   <div class="stat"><b id="sPct">–</b><span>accuracy</span></div>
   <div class="stat"><b id="sStreak">0</b><span>streak</span></div>
   <button id="tgCB" class="tg" aria-pressed="false" title="Cue ball path to contact">CB path</button>
-  <button id="tgAfter" class="tg" aria-pressed="false" title="Both balls' paths after contact"><span class="lg">After contact</span><span class="sh">After</span></button>
-  <button id="topTree" class="tg nav" title="Shot tree: every shot from your view">Tree</button>
-  <button id="topPat" class="tg nav" title="Your patterns">Patterns</button>
+  <button id="tgAfter" class="tg" aria-pressed="false" title="Cheat: show both balls' paths after contact">Cheat</button>
   <button id="gear" aria-label="Settings" title="Settings">⚙</button>
 </div>
+
+<div id="nav" class="hud"><button id="topTree" title="Shot tree: every shot from your view">Shot tree</button><button id="topPat" title="Your patterns">Patterns</button></div>
 
 <div id="settings" class="hud card" role="dialog" aria-label="Settings">
   <div class="shead"><span>Settings</span><button id="setClose" aria-label="Close settings">✕</button></div>
@@ -201,7 +208,7 @@ button:hover{background:rgba(255,255,255,.16)}
 <div id="res" class="hud card" aria-live="polite">
   <div class="head"><span class="verdict" id="rVerdict"></span><span class="call" id="rCall"></span></div>
   <ul id="rList"></ul>
-  <div class="row"><button id="bNext">Next shot</button><button id="bReplay">Replay</button><button id="bPat">Your patterns</button></div>
+  <div class="row"><button id="bNext">Next shot</button><button id="bReplay">Replay</button><button id="bPat">Patterns</button><button id="bTreeR">Shot tree</button></div>
   <div class="keys" id="keysLine">Keys: → or Y = it goes, ← or N = it misses, Space = next, R = recentre view</div>
 </div>
 
@@ -219,6 +226,6 @@ button:hover{background:rgba(255,255,255,.16)}
 
 <div id="status" class="hud card">Setting up a shot…</div>
 
-<script type="module" src="src/app.js?v=918f869f4e"></script>
+<script type="module" src="src/app.js?v=2737f6895a"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=918f869f4e';
-import { initTree } from './tree.js?v=918f869f4e';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=918f869f4e';
+import { logShot, renderReport, clearLog } from './patterns.js?v=2737f6895a';
+import { initTree } from './tree.js?v=2737f6895a';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=2737f6895a';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -590,7 +590,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=918f869f4e', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=2737f6895a', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -699,6 +699,8 @@ function showShot(s) {
   $('bet').style.display = MODE === 'describe' ? 'none' : 'flex';
   if (typeof sideBetButtons === 'function') sideBetButtons();
   $('res').style.display = 'none'; $('status').style.display = 'none';
+  shot.aidCB = !!settings.pathCB; shot.aidCheat = !!settings.pathAfter;
+  if ($('nav')) $('nav').style.display = '';
   if (MODE === 'describe') $('shoot').style.display = 'flex';
 }
 
@@ -761,8 +763,12 @@ function finish() {
   phase = 'done';
   if (MODE !== 'describe' && shot.scored == null) {
     const right = callRight(shot.call, truth(shot));
-    score.total++; if (right) { score.right++; score.streak++; score.best = Math.max(score.best, score.streak); } else score.streak = 0;
-    store.set('score', score);
+    // A call made with Cheat (the after-contact paths) showing is not scored
+    // and is left out of the patterns and the shot tree.
+    if (!shot.aidCheat) {
+      score.total++; if (right) { score.right++; score.streak++; score.best = Math.max(score.best, score.streak); } else score.streak = 0;
+      store.set('score', score);
+    }
     shot.scored = right;
     const { setup: su, theta: th } = shot;
     const thO = Math.atan2(su.ob[1] - su.cb[1], su.ob[0] - su.cb[0]);
@@ -777,6 +783,7 @@ function finish() {
       ballK: shot.ballK ?? 1,
       eff: shot.effects ? { throw: shot.effects.throw, squirt: shot.effects.squirt, swerve: shot.effects.swerve, cue: shot.effects.cue, spin: shot.effects.spin, centreMade: shot.effects.centreMade, m: shot.effects.m } : null,
       made: shot.outcome.made,
+      cheat: !!shot.aidCheat, cbPath: !!shot.aidCB,
       // The whole shot, enough to re-simulate it exactly (shot tree, replays).
       sh: round6({ setup: su, theta: th, theta0: shot.theta0, win: shot.win, errDeg: shot.errDeg, side: shot.side, ghostOffsetDeg: shot.ghostOffsetDeg, aimFromCenterDeg: shot.aimFromCenterDeg, cond: shot.cond, shaft: shot.shaft, ballK: shot.ballK, model: shot.model, num: shot.num, cloth: shot.clothName }),
     });
@@ -789,6 +796,7 @@ function finish() {
   $('rVerdict').style.color = made ? 'var(--in)' : 'var(--out)';
   $('rCall').textContent = MODE === 'describe' ? '' : shot.scored ? `You called it` : `You called ${{ in: 'in', miss: 'miss', thick: 'too thick', thin: 'too thin', left: 'miss left', right: 'miss right' }[shot.call]}`;
   $('rCall').style.color = shot.scored ? 'var(--in)' : 'var(--out)';
+  if (MODE !== 'describe' && shot.aidCheat) $('rCall').textContent += ' · cheat on, not scored';
   // Outline the result box green for a right call, red for a wrong one, with
   // a short pulse on a right call.
   { const rb = $('res'); rb.classList.remove('ok', 'bad', 'pulse');
@@ -855,6 +863,7 @@ function finish() {
   }
   $('rList').innerHTML = items.map((t) => `<li>${t}</li>`).join('');
   $('res').style.display = 'block';
+  if ($('nav')) $('nav').style.display = 'none';
   if (MODE === 'describe') { $('bNext').style.display = 'none'; $('dPanel').style.display = 'block'; }
   else $('bNext').focus({ preventScroll: true });
 }
@@ -939,7 +948,7 @@ $('gear').onclick = () => { const s = $('settings'); s.style.display = s.style.d
 $('setClose').onclick = () => { $('settings').style.display = 'none'; };
 // Tapping or clicking anywhere outside an open panel closes it.
 document.addEventListener('pointerdown', (e) => {
-  for (const [id, opener] of [['settings', 'gear'], ['rep', 'bPat'], ['tree', 'bTree'], ['rep', 'topPat'], ['tree', 'topTree']]) {
+  for (const [id, opener] of [['settings', 'gear'], ['rep', 'bPat'], ['tree', 'bTree'], ['rep', 'topPat'], ['tree', 'topTree'], ['tree', 'bTreeR']]) {
     const el = $(id);
     if (!el || el.style.display !== 'block') continue;
     if (el.contains(e.target) || $(opener)?.contains(e.target) || (id === 'rep' && $('patLink')?.contains(e.target)) || (id === 'tree' && $('treeLink')?.contains(e.target))) continue;
@@ -1007,8 +1016,16 @@ if ($('topTree')) $('topTree').onclick = () => { $('rep').style.display = 'none'
 if ($('bTree')) $('bTree').onclick = () => { $('rep').style.display = 'none'; openTree(); };
 if ($('treeLink')) $('treeLink').onclick = (e) => { e.preventDefault(); $('settings').style.display = 'none'; openTree(); };
 function openReport() { renderReport($('repBody')); $('rep').style.display = 'block'; }
+// Tapping a Big finding opens the shot tree filtered to that finding's shots.
+$('repBody').addEventListener('click', (ev) => {
+  const li = ev.target.closest && ev.target.closest('li[data-f]');
+  if (!li) return;
+  let f = {}; try { f = JSON.parse(li.dataset.f); } catch { /* ignore */ }
+  $('rep').style.display = 'none'; openTree(f);
+});
 if ($('rep')) {
   $('bPat').onclick = openReport;
+  if ($('bTreeR')) $('bTreeR').onclick = () => { $('rep').style.display = 'none'; openTree(); };
   if ($('topPat')) $('topPat').onclick = () => { $('tree').style.display = 'none'; $('settings').style.display = 'none'; openReport(); };
   $('patLink').onclick = (e) => { e.preventDefault(); $('settings').style.display = 'none'; openReport(); };
   $('repClose').onclick = () => { $('rep').style.display = 'none'; };
@@ -1017,7 +1034,11 @@ if ($('rep')) {
 $('bThin').onclick = () => bet($('bThin').dataset.call || 'thin');
 $('bThick').onclick = () => bet($('bThick').dataset.call || 'thick');
 for (const [id, key] of [['tgCB', 'pathCB'], ['tgAfter', 'pathAfter']]) {
-  $(id).onclick = () => { settings[key] = !settings[key]; store.set('settings', settings); updatePaths(); };
+  $(id).onclick = () => {
+    settings[key] = !settings[key]; store.set('settings', settings); updatePaths();
+    // Turning an aid on at any point before the call marks the shot.
+    if (phase === 'aim' && shot && settings[key]) shot[key === 'pathCB' ? 'aidCB' : 'aidCheat'] = true;
+  };
 }
 $('resetScore').onclick = () => { score = { right: 0, total: 0, streak: 0, best: 0 }; store.set('score', score); renderScore(); };
 window.addEventListener('keyup', (e) => { if (e.key === 'ArrowDown') riseHold.key = false; });
@@ -1047,6 +1068,6 @@ requestAnimationFrame(tick);
 mapRot = NARROW.matches ? 1 : 0;
 try { drawMap(null, null); } catch { /* table not ready */ }
 drawTip(0, 0);
-if (MODE === 'describe') import('./describe.js?v=918f869f4e').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=2737f6895a').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };

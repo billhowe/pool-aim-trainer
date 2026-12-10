@@ -3,15 +3,17 @@
 // to contact (they spread with squirt and swerve). From where each object ball
 // really sat, its path is drawn green (you called it right) or red (wrong).
 // Tap a path to pick out that shot; tap it again to clear.
-import { loadLog, GROUPS, ORDER } from './patterns.js?v=918f869f4e';
+import { loadLog, GROUPS, ORDER } from './patterns.js?v=2737f6895a';
 
 const MAXN = 300; // most recent shots drawn
 const R = 0.028575;
 const WORDS = { in: 'it goes', miss: 'it misses', thick: 'too thick', thin: 'too thin', left: 'miss left', right: 'miss right' };
+const DEC = ['throw', 'squirt', 'swerve', 'spin', 'cue'];
+const DECW = { throw: 'throw', squirt: 'squirt', swerve: 'swerve', spin: 'side spin', cue: 'shaft type' };
 const MW = { squirt: 'squirt', swerve: 'swerve', throw: 'throw', deflection: 'shaft type', power: 'power' };
 
 // Filters: the pattern report's groups, plus your call and what mattered.
-const SHORT = { 'Cut angle': 'Cut', 'Distance, cue ball to object ball': 'Cue ball to object ball', 'Distance, object ball to pocket': 'Object ball to pocket', 'Top or bottom': 'Top or bottom', Table: 'Cloth', Shaft: 'Cue' };
+const SHORT = { 'Cut angle': 'Cut', 'Distance, cue ball to object ball': 'Cue ball to object ball', 'Distance, object ball to pocket': 'Object ball to pocket', 'Top or bottom': 'Top or bottom', Table: 'Cloth', Shaft: 'Cue', 'CB path': 'CB path' };
 const FILTERS = [
   ['Your call', (e) => (e.right ? 'Right' : 'Wrong'), ['Wrong', 'Right']],
   ...GROUPS.slice(0, 1).map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
@@ -20,6 +22,10 @@ const FILTERS = [
   ['Cut direction', (e) => e._dir || null, ['Left', 'Straight', 'Right']],
   ...GROUPS.slice(1).map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
   ['What mattered', (e) => (e.eff && e.eff.m ? Object.keys(MW).filter((k) => e.eff.m[k]) : null), Object.keys(MW)],
+  // The pattern report's "decided it" test (the effect removed entirely, or
+  // the other shaft). Shown only when a Big finding sets it, so the tree
+  // holds exactly the shots that finding counted.
+  ['Decided by', (e) => (e.eff ? DEC.filter((k) => e.eff[k]) : null), ['throw', 'squirt', 'swerve', 'spin', 'cue'], true],
 ];
 const pass = (e, sel) => FILTERS.every(([t, f]) => {
   const want = sel[t];
@@ -34,10 +40,17 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
   const cv = $('treeCv'), info = $('treeInfo');
   let items = [], sel = -1, view = null, fsel = {};
 
-  async function open() {
+  async function open(preset) {
     box.style.display = 'block';
+    // A Big finding opens the tree with its filters set (keys are pattern
+    // report group titles or tree filter names).
+    if (preset && typeof preset === 'object' && !(preset instanceof Event)) {
+      fsel = {};
+      for (const [k, v] of Object.entries(preset)) fsel[SHORT[k] || k] = v;
+      if ($('treeFilt')) $('treeFilt').style.display = 'flex';
+    }
     sel = -1; info.innerHTML = '';
-    const log = loadLog().filter((e) => e.sh).slice(-MAXN);
+    const log = loadLog().filter((e) => e.sh && !e.cheat).slice(-MAXN); // Cheat-on calls left out
     if (!log.length) {
       items = []; draw();
       info.innerHTML = '<p class="mute">No shots in the tree yet. Shots are added from now on, each one as you call it.</p>';
@@ -59,7 +72,7 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     info.innerHTML = hint();
     draw();
   }
-  const hint = () => { if ($('treeFBtn')) { const k0 = Object.keys(fsel).length; $('treeFBtn').textContent = k0 ? `Filters (${k0})` : 'Filters'; } const n = items.filter((it) => pass(it.e, fsel)).length, k = Object.keys(fsel).length; const sh = items.filter((it) => pass(it.e, fsel)), rt = sh.filter((it) => it.e.right).length, pc = sh.length ? Math.round((100 * rt) / sh.length) : 0; return `<p class="mute"><b class="tpct">${rt} of ${sh.length} right (${pc}%)</b> ${k ? `· ${n} of ${items.length} shots match ${Object.entries(fsel).map(([t, v]) => `${t}: ${(t === 'What mattered' && MW[v]) || v}`).join(', ')}.` : ''} Cue line straight up from the cue ball. White: cue ball to contact. Green: you called it right; red: wrong. Tap a path to see that shot.</p>`; };
+  const hint = () => { if ($('treeFBtn')) { const k0 = Object.keys(fsel).length; $('treeFBtn').textContent = k0 ? `Filters (${k0})` : 'Filters'; } const n = items.filter((it) => pass(it.e, fsel)).length, k = Object.keys(fsel).length; const sh = items.filter((it) => pass(it.e, fsel)), rt = sh.filter((it) => it.e.right).length, pc = sh.length ? Math.round((100 * rt) / sh.length) : 0; return `<p class="mute"><b class="tpct">${rt} of ${sh.length} right (${pc}%)</b> ${k ? `· ${n} of ${items.length} shots match ${Object.entries(fsel).map(([t, v]) => `${t}: ${(t === 'What mattered' && MW[v]) || (t === 'Decided by' && DECW[v]) || v}`).join(', ')}.` : ''} Cue line straight up from the cue ball. White: cue ball to contact. Green: you called it right; red: wrong. Tap a path to see that shot.</p>`; };
 
   function fit() {
     const dpr = window.devicePixelRatio || 1;
@@ -159,13 +172,14 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     const box2 = $('treeFilt'); if (!box2) return;
     const all = items.map((it) => it.e);
     box2.innerHTML = '';
-    for (const [t, f, order] of FILTERS) {
+    for (const [t, f, order, hidden] of FILTERS) {
+      if (hidden && !fsel[t]) continue;
       const seen = new Set();
       for (const e of all) { const v = f(e); if (Array.isArray(v)) { v.forEach((x) => seen.add(x)); if (!v.length) seen.add('nothing small'); } else if (v != null) seen.add(v); }
       if (seen.size < 2 && !fsel[t]) continue;
       const vals = [...seen].sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
       const lab = document.createElement('label');
-      const opts = ['<option value="">all</option>', ...vals.map((v) => `<option value="${v}"${fsel[t] === v ? ' selected' : ''}>${(t === 'What mattered' && MW[v]) || v}</option>`)].join('');
+      const opts = ['<option value="">all</option>', ...vals.map((v) => `<option value="${v}"${fsel[t] === v ? ' selected' : ''}>${(t === 'What mattered' && MW[v]) || (t === 'Decided by' && DECW[v]) || v}</option>`)].join('');
       lab.innerHTML = `<span>${t}</span><select>${opts}</select>`;
       lab.querySelector('select').onchange = (ev) => { if (ev.target.value) fsel[t] = ev.target.value; else delete fsel[t]; sel = -1; info.innerHTML = hint(); draw(); };
       box2.appendChild(lab);

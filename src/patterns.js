@@ -48,6 +48,7 @@ export const GROUPS = [
   ['Table', (e) => (e.condName == null ? null : e.condName === 'Bar box' ? 'Bar box' : `${e.condName} cloth`)],
   ['Balls', (e) => (e.ballK == null ? null : e.ballK < 0.87 ? 'Clean balls' : e.ballK < 1.3 ? 'Used balls' : 'Dirty balls')],
   ['Shaft', (e) => e.shaftName],
+  ['CB path', (e) => (e.cbPath == null ? null : e.cbPath ? 'CB path shown' : 'CB path hidden')],
 ];
 
 function stats(rows) {
@@ -72,6 +73,7 @@ export const ORDER = {
   Balls: ['Clean balls', 'Used balls', 'Dirty balls'],
   Table: ['Fast cloth', 'Standard cloth', 'Slow cloth', 'Bar box'], // by rolling friction, lowest first
   Shaft: ['Wood shaft', 'Carbon-fiber shaft'],
+  'CB path': ['CB path hidden', 'CB path shown'],
 };
 // Plain-language tendency and the fix. A thick lean means your eye accepts
 // thick aims: you undercut, so the fix is to cut more. On near-straight shots
@@ -95,6 +97,7 @@ const WHEN = {
   'Fast cloth': 'On fast cloth', 'Standard cloth': 'On standard cloth', 'Slow cloth': 'On slow cloth', 'Bar box': 'On the bar box',
   'No side spin': 'With no side spin', 'Inside english': 'With inside english', 'Outside english': 'With outside english',
   Draw: 'With draw', 'Centre (stun)': 'With a centre (stun) hit', Follow: 'With follow',
+  'CB path shown': 'With the cue ball path shown', 'CB path hidden': 'Without the cue ball path',
   'Clean balls': 'With clean balls', 'Used balls': 'With used balls', 'Dirty balls': 'With dirty balls',
 };
 const when = (k) => WHEN[k] || `With ${k.toLowerCase()}`;
@@ -109,7 +112,7 @@ const RULES = {
 };
 
 export function renderReport(el) {
-  const log = loadLog();
+  const log = loadLog().filter((e) => !e.cheat); // calls made with Cheat on are not counted
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   if (!log.length) {
     el.innerHTML = '<p>No shots logged yet. Every shot you call from now on is recorded in this browser.</p>';
@@ -142,7 +145,7 @@ export function renderReport(el) {
       const hit = differs || (s.sig && !all.sig);
       rows.push(`<tr${hit ? ' class="sig"' : ''}><td>${esc(k)}</td><td>${s.n}</td><td>${Math.round((100 * s.right) / s.n)}%</td><td>${lean}${hit ? ' ●' : ''}</td></tr>`);
       if (hit) {
-        findings.push({ z: differs ? z : Math.abs(s.m) / s.se, text: `<b>${when(k)}, you tend to ${leanWord(s.m, straight)}.</b> <span class="mute">${straight ? '' : (s.m > 0 ? 'Lean thick. ' : 'Lean thin. ')}${s.nb} shots, ${f2(s.m)} ± ${s.se.toFixed(2)}${differs ? `, against ${f2(rest.m)} on the rest` : ''}.</span>` });
+        findings.push({ f: { [title]: k }, z: differs ? z : Math.abs(s.m) / s.se, text: `<b>${when(k)}, you tend to ${leanWord(s.m, straight)}.</b> <span class="mute">${straight ? '' : (s.m > 0 ? 'Lean thick. ' : 'Lean thin. ')}${s.nb} shots, ${f2(s.m)} ± ${s.se.toFixed(2)}${differs ? `, against ${f2(rest.m)} on the rest` : ''}.</span>` });
       }
     }
     tables.push(`<h4>${esc(title)}</h4><table><tr><th></th><th>Shots</th><th>Right</th><th>Tendency</th></tr>${rows.join('')}</table>`);
@@ -167,7 +170,7 @@ export function renderReport(el) {
       const flag = sy.n >= 6 && sn.n >= 6 && z > 2.5;
       const lean = sy.nb ? (Math.abs(sy.m) < 0.05 ? 'none' : `${leanBoth(sy.m, false)} ${Math.abs(sy.m).toFixed(2)}`) : '–';
       rows.push(`<tr${flag ? ' class="sig"' : ''}><td>${labels[k]}</td><td>${sy.n}</td><td>${sy.n ? Math.round(100 * py) + '%' : '–'}</td><td>${sn.n ? Math.round(100 * pn) + '%' : '–'}</td><td>${lean}${flag ? ' ●' : ''}</td></tr>`);
-      if (flag) findings.push({ z, text: `<b>When ${what[k]} decides the shot, you often misjudge it.</b> ${RULES[k]} <span class="mute">Right ${Math.round(100 * py)}% on those ${sy.n} shots, against ${Math.round(100 * pn)}% on the rest.</span>` });
+      if (flag) findings.push({ f: k === 'power' ? { 'What mattered': 'power' } : { 'Decided by': k }, z, text: `<b>When ${what[k]} decides the shot, you often misjudge it.</b> ${RULES[k]} <span class="mute">Right ${Math.round(100 * py)}% on those ${sy.n} shots, against ${Math.round(100 * pn)}% on the rest.</span>` });
     }
     tables.unshift(`<h4>Effects that decided the shot</h4><p class="mute">Each shot is re-run with one effect removed (or with the other shaft, or 20% softer and harder). If the result flips, that effect decided it. ● here means you call these shots right less often than the rest (2.5σ).</p><table><tr><th></th><th>Shots</th><th>Right</th><th>Right, other shots</th><th>Tendency</th></tr>${rows.join('')}</table>`);
   }
@@ -182,13 +185,13 @@ export function renderReport(el) {
     const n = spinShots.length, p = agree / n, z = (p - 0.5) / Math.sqrt(0.25 / n);
     const flag = n >= 8 && z > 2 && p >= 0.55;
     centreLine = `<p><b>Centre-ball test:</b> on ${n} shot${n > 1 ? 's' : ''} where side spin decided the result, your call matched the centre-ball result ${Math.round(100 * p)}% of the time and the real result ${Math.round(100 * (1 - p))}%.${flag ? '' : n < 8 ? ' Too few shots to judge yet.' : ' No sign you ignore spin.'}</p>`;
-    if (flag) findings.push({ z: z + 10, text: `<b>You're ignoring the effect of where you hit the cue ball on your overall aim (squirt, with swerve).</b> With side spin you judge the shot as if it were hit centre ball. <span class="mute">${agree} of ${n} spin-decided calls followed the centre-ball result.</span>` });
+    if (flag) findings.push({ f: { 'Decided by': 'spin' }, z: z + 10, text: `<b>You're ignoring the effect of where you hit the cue ball on your overall aim (squirt, with swerve).</b> With side spin you judge the shot as if it were hit centre ball. <span class="mute">${agree} of ${n} spin-decided calls followed the centre-ball result.</span>` });
   }
   findings.sort((a, b) => b.z - a.z);
   const overallLean = all.nb ? (all.sig ? `Overall you tend to <b>${leanWord(all.m, false)}</b> (lean ${all.m > 0 ? 'thick' : 'thin'} ${f2(all.m)} ± ${all.se.toFixed(2)} over ${all.nb} shots).` : `No overall tendency yet (${f2(all.m)} ± ${all.se.toFixed(2)}).`) : '';
   el.innerHTML = `
     <p><b>${all.n}</b> shots logged, <b>${Math.round((100 * all.right) / all.n)}%</b> called right. ${overallLean}</p>
-    ${findings.length ? `<h4>Big findings</h4><ul class="find">${findings.map((f) => `<li>${f.text}</li>`).join('')}</ul>` : '<p class="mute">No group stands out from the rest yet. A group is listed here once it has at least 8 shots and its lean differs from your other shots by more than 2.5 times the uncertainty; expect that to take 50 to 100 shots.</p>'}
+    ${findings.length ? `<h4>Big findings</h4><ul class="find">${findings.map((f) => `<li class="go" data-f='${esc(JSON.stringify(f.f || {})).replace(/'/g, '&#39;')}' title="Show these shots in the shot tree">${f.text} <span class="tlink">Shot tree ›</span></li>`).join('')}</ul>` : '<p class="mute">No group stands out from the rest yet. A group is listed here once it has at least 8 shots and its lean differs from your other shots by more than 2.5 times the uncertainty; expect that to take 50 to 100 shots.</p>'}
     <p class="mute"><b>Lean thick = undercut</b>: your eye accepts aims that are too thick (or calls good ones thin), so you would miss on the thick side. <b>Lean thin = overcut</b>: the opposite. On nearly straight shots it is the side of the pocket you would miss. The number is the average per shot, from −2 to +2. Yellow rows (●) are the ones listed under Big findings.</p>
     ${centreLine}
     ${tables.join('')}`;
