@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=de62d0e6a9';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=de62d0e6a9';
+import { logShot, renderReport, clearLog } from './patterns.js?v=b26b7d1f10';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=b26b7d1f10';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -560,7 +560,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=de62d0e6a9', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=b26b7d1f10', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -787,6 +787,19 @@ function finish() {
   items.push(`Table: ${CONDITIONS[shot.cond].name.toLowerCase()}, lag ${lagTime(P).toFixed(1)} s, rail e ${railE(1, P).toFixed(2)} at 1 m/s.`);
   if (shot.outcome.cbPocket >= 0) items.push('The cue ball scratched.');
   if (shot.outcome.obPocket >= 0 && !made) items.push('The object ball dropped in a different pocket.');
+  // One-line lesson for a wrong call, in shooter terms.
+  if (MODE !== 'describe' && shot.scored === false) {
+    const tr = truth(shot), c = shot.call;
+    const lesson = {
+      thick: 'That aim was too thick: it needed more cut.',
+      thin: 'That aim was too thin: it needed less cut.',
+      left: 'That aim sent the ball left of the pocket: aim a hair more to the left.',
+      right: 'That aim sent the ball right of the pocket: aim a hair more to the right.',
+    }[tr] || (c === 'thick' || c === 'right' || c === 'left' || c === 'thin' ? 'That aim was good: trust it.' : '');
+    const ef = shot.effects;
+    const why = ef ? (ef.squirt ? ' Squirt decided it.' : ef.swerve ? ' Swerve decided it.' : ef.throw ? ' Throw decided it.' : '') : '';
+    if (lesson) items.unshift(`<b>Lesson:</b> ${lesson}${why}`);
+  }
   $('rList').innerHTML = items.map((t) => `<li>${t}</li>`).join('');
   $('res').style.display = 'block';
   if (MODE === 'describe') { $('bNext').style.display = 'none'; $('dPanel').style.display = 'block'; }
@@ -956,6 +969,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=de62d0e6a9').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=b26b7d1f10').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };

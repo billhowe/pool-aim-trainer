@@ -65,10 +65,25 @@ const ORDER = {
   'Top or bottom': ['Draw', 'Centre (stun)', 'Follow'],
   Balls: ['Clean balls', 'Used balls', 'Dirty balls'],
 };
+// Plain-language tendency and the fix. A thick lean means your eye accepts
+// thick aims: you undercut, so the fix is to cut more. On near-straight shots
+// a "miss right" lean means you would send the object ball right of the
+// pocket, i.e. you contact it left of where you should: aim a hair right.
 function leanWord(m, straight) {
   if (straight) return m > 0 ? 'miss right' : 'miss left';
-  return m > 0 ? 'thick' : 'thin';
+  return m > 0 ? 'undercut' : 'overcut';
 }
+function fixWord(m, straight) {
+  if (straight) return m > 0 ? 'aim a hair right' : 'aim a hair left';
+  return m > 0 ? 'cut it more' : 'cut it less';
+}
+// One rule of thumb per effect, for the "you may be missing it" findings.
+const RULES = {
+  throw: 'Throw drags the object ball along the cue ball\'s path, most on slow, stun cuts and dirty balls: cut those a little more.',
+  squirt: 'Side spin pushes the cue ball away from the side you hit: aim a little toward the spin side, more when you hit hard.',
+  swerve: 'With the butt raised, a soft shot curves back toward the spin side: on slow, long shots use less squirt correction.',
+  cue: 'Know your shaft: carbon fiber squirts about a third less than wood, so it needs less correction.',
+};
 
 export function renderReport(el) {
   const log = loadLog();
@@ -99,10 +114,10 @@ export function renderReport(el) {
       const seD = Math.hypot(s.se, rest.se);
       const z = Number.isFinite(seD) && seD > 0 ? Math.abs(s.m - rest.m) / seD : 0;
       if (s.nb >= 8 && rest.nb >= 8 && z > 2.5 && Math.abs(s.m) >= 0.15) {
-        findings.push({ z, text: `${esc(k)}: your eye leans <b>${leanWord(s.m, straight)}</b>, ${f2(s.m)} ± ${s.se.toFixed(2)} over ${s.nb} shots, against ${f2(rest.m)} on your other shots.` });
+        findings.push({ z, text: `<b>${esc(k)}: ${fixWord(s.m, straight)}.</b> You ${leanWord(s.m, straight)} these (${s.nb} shots, ${f2(s.m)} ± ${s.se.toFixed(2)}, against ${f2(rest.m)} on the rest).` });
       }
     }
-    tables.push(`<h4>${esc(title)}</h4><table><tr><th></th><th>Shots</th><th>Right</th><th>Lean</th></tr>${rows.join('')}</table>`);
+    tables.push(`<h4>${esc(title)}</h4><table><tr><th></th><th>Shots</th><th>Right</th><th>Tendency</th></tr>${rows.join('')}</table>`);
   }
   // Effects that decided the shot (counterfactual re-runs; see PHYSICS.md):
   // compare how often you call right when an effect decided it with all other
@@ -122,15 +137,15 @@ export function renderReport(el) {
       const flag = sy.n >= 6 && sn.n >= 6 && z > 2.5;
       const lean = sy.nb ? (Math.abs(sy.m) < 0.05 ? 'none' : `${leanWord(sy.m, false)} ${Math.abs(sy.m).toFixed(2)}`) : '–';
       rows.push(`<tr${flag ? ' class="sig"' : ''}><td>${labels[k]}</td><td>${sy.n}</td><td>${sy.n ? Math.round(100 * py) + '%' : '–'}</td><td>${sn.n ? Math.round(100 * pn) + '%' : '–'}</td><td>${lean}${flag ? ' ●' : ''}</td></tr>`);
-      if (flag) findings.push({ z, text: `You may be missing <b>${what[k]}</b>: on the ${sy.n} shots it decided you called ${Math.round(100 * py)}% right, against ${Math.round(100 * pn)}% on the rest.` });
+      if (flag) findings.push({ z, text: `<b>You may be missing ${what[k]}.</b> ${RULES[k]} (On the ${sy.n} shots it decided you were right ${Math.round(100 * py)}% of the time, against ${Math.round(100 * pn)}% on the rest.)` });
     }
-    tables.unshift(`<h4>Effects that decided the shot</h4><p class="mute">Each shot is re-run with one effect removed (or with the other shaft). If the result flips, that effect decided it. ● here means you call these shots right less often than the rest (2.5σ).</p><table><tr><th></th><th>Shots</th><th>Right</th><th>Right, other shots</th><th>Lean</th></tr>${rows.join('')}</table>`);
+    tables.unshift(`<h4>Effects that decided the shot</h4><p class="mute">Each shot is re-run with one effect removed (or with the other shaft). If the result flips, that effect decided it. ● here means you call these shots right less often than the rest (2.5σ).</p><table><tr><th></th><th>Shots</th><th>Right</th><th>Right, other shots</th><th>Tendency</th></tr>${rows.join('')}</table>`);
   }
   findings.sort((a, b) => b.z - a.z);
-  const overallLean = all.nb ? (all.sig ? `Overall your eye leans <b>${leanWord(all.m, false)}</b> (bias ${all.m > 0 ? '+' : ''}${all.m.toFixed(2)} ± ${all.se.toFixed(2)} over ${all.nb} shots).` : `No overall lean yet (bias ${all.m > 0 ? '+' : ''}${all.m.toFixed(2)} ± ${all.se.toFixed(2)}).`) : '';
+  const overallLean = all.nb ? (all.sig ? `Overall you <b>${leanWord(all.m, false)}: ${fixWord(all.m, false)}</b> (${f2(all.m)} ± ${all.se.toFixed(2)} over ${all.nb} shots).` : `No overall tendency yet (${f2(all.m)} ± ${all.se.toFixed(2)}).`) : '';
   el.innerHTML = `
     <p><b>${all.n}</b> shots logged, <b>${Math.round((100 * all.right) / all.n)}%</b> called right. ${overallLean}</p>
     ${findings.length ? `<ul class="find">${findings.slice(0, 6).map((f) => `<li>${f.text}</li>`).join('')}</ul>` : '<p class="mute">No group stands out from the rest yet. A group is listed here once it has at least 8 shots and its lean differs from your other shots by more than 2.5 times the uncertainty; expect that to take 50 to 100 shots.</p>'}
-    <p class="mute">Lean: average of −2 to +2 per shot. "Thick" means you accepted aims that were too thick or rejected good aims as too thin, so in play you would tend to miss thick. For straight-ins it is the side the object ball would miss. ● marks a lean more than twice its uncertainty.</p>
+    <p class="mute"><b>Undercut</b>: your eye accepts aims that are too thick (or calls good ones thin), so you would miss on the thick side: cut more. <b>Overcut</b> is the reverse: cut less. On nearly straight shots it is the side of the pocket you would miss. The number is the average per shot, from −2 to +2. ● marks a tendency more than twice its uncertainty.</p>
     ${tables.join('')}`;
 }
