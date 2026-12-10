@@ -98,7 +98,7 @@ button:hover{background:rgba(255,255,255,.16)}
 #look{display:none}
 @media (max-width:1060px){#top h1{display:none}}
 @media (max-width:760px), (max-height:520px){
-  #side{width:auto;flex-direction:row;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));gap:6px;align-items:flex-start;flex-wrap:wrap}
+  #side{width:auto;flex-direction:row;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));gap:6px;align-items:stretch;flex-wrap:wrap}
   #mapCard{order:1;flex:0 0 auto;width:92px;padding:5px}
   #tipCard{order:2;flex:0 0 auto;padding:6px;gap:4px 5px;grid-template-columns:104px 10px;align-items:stretch}
   #tipCard .pw{display:contents}
@@ -106,7 +106,7 @@ button:hover{background:rgba(255,255,255,.16)}
   #tipCard .meter{grid-column:2;grid-row:1;min-height:0;border-radius:4px}
   #tipCard .pw .big{grid-column:1/3;font-size:15px;line-height:1.1}
   #tipCard .pw .sm{grid-column:1/3;font-size:10.5px;line-height:1.25}
-  #condCard{order:3;flex:1 1 128px;min-width:0;padding:6px 7px}
+  #condCard{order:3;flex:1 1 128px;min-width:0;padding:6px 7px;min-height:150px;align-content:start}
   #condCard .cr{font-size:12.5px;grid-template-columns:30px 1fr;column-gap:4px}#condCard .cn{grid-column:2;font-size:10.5px}#condCard .ck{width:30px;font-size:10px}
   #condCard .cd,#condCard .lab{display:none}
   #condCard .sm{font-size:11px}
@@ -217,6 +217,6 @@ button:hover{background:rgba(255,255,255,.16)}
 
 <div id="status" class="hud card">Setting up a shot…</div>
 
-<script type="module" src="src/app.js?v=68207cac52"></script>
+<script type="module" src="src/app.js?v=e8e6545acb"></script>
 </body>
 </html>

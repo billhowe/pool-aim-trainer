@@ -3,7 +3,7 @@
 // to contact (they spread with squirt and swerve). From where each object ball
 // really sat, its path is drawn green (you called it right) or red (wrong).
 // Tap a path to pick out that shot; tap it again to clear.
-import { loadLog, GROUPS, ORDER } from './patterns.js?v=68207cac52';
+import { loadLog, GROUPS, ORDER } from './patterns.js?v=e8e6545acb';
 
 const MAXN = 300; // most recent shots drawn
 const R = 0.028575;
@@ -14,7 +14,11 @@ const MW = { squirt: 'squirt', swerve: 'swerve', throw: 'throw', deflection: 'sh
 const SHORT = { 'Cut angle': 'Cut', 'Distance, cue ball to object ball': 'Cue ball to object ball', 'Distance, object ball to pocket': 'Object ball to pocket', 'Top or bottom': 'Top or bottom', Table: 'Cloth', Shaft: 'Cue' };
 const FILTERS = [
   ['Your call', (e) => (e.right ? 'Right' : 'Wrong'), ['Wrong', 'Right']],
-  ...GROUPS.map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
+  ...GROUPS.slice(0, 1).map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
+  // Which way the object ball goes as seen from behind the cue (from the
+  // target pocket's position in the shooter's frame; under 1 degree = straight).
+  ['Cut direction', (e) => e._dir || null, ['Left', 'Straight', 'Right']],
+  ...GROUPS.slice(1).map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
   ['What mattered', (e) => (e.eff && e.eff.m ? Object.keys(MW).filter((k) => e.eff.m[k]) : null), Object.keys(MW)],
 ];
 const pass = (e, sel) => FILTERS.every(([t, f]) => {
@@ -49,6 +53,7 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
       const T = (p) => { const dx = p[0] - setup.cb[0], dy = p[1] - setup.cb[1]; return [dx * s - dy * c, dx * c + dy * s]; };
       it.cb = it.p.cb.map(T); it.ob = it.p.ob.map(T);
       it.obAt = T(setup.ob); it.pk = it.p.pocket && T(it.p.pocket);
+      if (it.pk) { const ang = Math.atan2(it.pk[0] - it.obAt[0], it.pk[1] - it.obAt[1]) / (Math.PI / 180); it.e._dir = Math.abs(ang) < 1 ? 'Straight' : ang > 0 ? 'Right' : 'Left'; }
     }
     buildFilters();
     info.innerHTML = hint();

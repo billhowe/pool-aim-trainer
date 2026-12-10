@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=68207cac52';
-import { initTree } from './tree.js?v=68207cac52';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=68207cac52';
+import { logShot, renderReport, clearLog } from './patterns.js?v=e8e6545acb';
+import { initTree } from './tree.js?v=e8e6545acb';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=e8e6545acb';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -446,6 +446,7 @@ function drawMap(shot, trails) {
     draw(1, BALLS[(shot.num - 1) % 8][0]);
   }
   const ballAt = (p, col) => { g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], R * 1.25, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 0.004; g.stroke(); };
+  if (!shot) return; // startup: empty table only
   ballAt(shot.setup.ob, BALLS[(shot.num - 1) % 8][0]);
   ballAt(shot.setup.cb, '#f6f4ee');
 }
@@ -589,7 +590,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=68207cac52', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=e8e6545acb', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -1037,6 +1038,11 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=68207cac52').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+// Startup: draw the map and tip boxes at their final size and orientation so
+// nothing jumps when the first shot arrives.
+mapRot = NARROW.matches ? 1 : 0;
+try { drawMap(null, null); } catch { /* table not ready */ }
+drawTip(0, 0);
+if (MODE === 'describe') import('./describe.js?v=e8e6545acb').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };
