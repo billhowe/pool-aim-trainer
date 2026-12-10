@@ -18,7 +18,10 @@ export function logShot(e) {
   const log = loadLog();
   log.push(e);
   while (log.length > MAX) log.shift();
-  try { localStorage.setItem(KEY, JSON.stringify(log)); } catch { /* storage full or blocked */ }
+  // If storage is full, drop the oldest shots until the log fits.
+  for (let tries = 0; tries < 20; tries++) {
+    try { localStorage.setItem(KEY, JSON.stringify(log)); return; } catch { if (log.length < 50) return; log.splice(0, Math.ceil(log.length / 10)); }
+  }
 }
 export function clearLog() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
 

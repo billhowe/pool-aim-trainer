@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=77e7e70fcd';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=77e7e70fcd';
+import { logShot, renderReport, clearLog } from './patterns.js?v=7546d285e7';
+import { initTree } from './tree.js?v=7546d285e7';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, railE, buildTable, makeBall, strike } from './physics.js?v=7546d285e7';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -584,7 +585,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=77e7e70fcd', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=7546d285e7', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -631,7 +632,7 @@ function showShot(s) {
     $('cBalls').innerHTML = `<b class="bw bw-${w}">${w[0].toUpperCase() + w.slice(1)} balls</b> <span class="dm"><i style="width:${Math.round(8 + 92 * dl)}%"></i></span>`; }
   $('cNums').textContent = `Table speed ${C.tableSpeed} (rolling μ ${(1 / C.tableSpeed).toFixed(4)}) · lag ${lagTime(P).toFixed(1)} s · rail e ${railE(1, P).toFixed(2)} at 1 m/s · sliding μ ${C.muS.toFixed(2)} · ball friction ×${(s.ballK ?? 1).toFixed(2)}`;
   shot.num = s.num || 1 + Math.floor(Math.random() * 15);
-  const cloth = CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
+  const cloth = CLOTHS.find((c) => c.name === s.cloth) || CLOTHS[Math.floor(Math.random() * CLOTHS.length)];
   shot.clothName = cloth.name;
   setCloth(cloth.c, { slow: 'dusty', bar: 'napped' }[s.cond] || 'clean');
   setBalls(shot.num, ballDirt(s.ballK ?? 1));
@@ -717,6 +718,7 @@ function truth(s) {
   const thickIsLo = Math.abs(win.lo - thC) < Math.abs(win.hi - thC);
   return (s.theta < win.lo) === thickIsLo ? 'thick' : 'thin';
 }
+const round6 = (v) => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toPrecision(9) : v) : Array.isArray(v) ? v.map(round6) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, round6(x)])) : v);
 function callRight(call, t) {
   if (call === 'in' || t === 'in') return call === t;
   return call === 'miss' || t === 'miss' || call === t;
@@ -756,6 +758,8 @@ function finish() {
       ballK: shot.ballK ?? 1,
       eff: shot.effects ? { throw: shot.effects.throw, squirt: shot.effects.squirt, swerve: shot.effects.swerve, cue: shot.effects.cue, spin: shot.effects.spin, centreMade: shot.effects.centreMade, m: shot.effects.m } : null,
       made: shot.outcome.made,
+      // The whole shot, enough to re-simulate it exactly (shot tree, replays).
+      sh: round6({ setup: su, theta: th, theta0: shot.theta0, win: shot.win, errDeg: shot.errDeg, side: shot.side, ghostOffsetDeg: shot.ghostOffsetDeg, aimFromCenterDeg: shot.aimFromCenterDeg, cond: shot.cond, shaft: shot.shaft, ballK: shot.ballK, model: shot.model, num: shot.num, cloth: shot.clothName }),
     });
   }
   renderScore();
@@ -912,10 +916,10 @@ $('gear').onclick = () => { const s = $('settings'); s.style.display = s.style.d
 $('setClose').onclick = () => { $('settings').style.display = 'none'; };
 // Tapping or clicking anywhere outside an open panel closes it.
 document.addEventListener('pointerdown', (e) => {
-  for (const [id, opener] of [['settings', 'gear'], ['rep', 'bPat']]) {
+  for (const [id, opener] of [['settings', 'gear'], ['rep', 'bPat'], ['tree', 'bTree']]) {
     const el = $(id);
     if (!el || el.style.display !== 'block') continue;
-    if (el.contains(e.target) || $(opener)?.contains(e.target) || (id === 'rep' && $('patLink')?.contains(e.target))) continue;
+    if (el.contains(e.target) || $(opener)?.contains(e.target) || (id === 'rep' && $('patLink')?.contains(e.target)) || (id === 'tree' && $('treeLink')?.contains(e.target))) continue;
     el.style.display = 'none';
   }
 }, true);
@@ -960,6 +964,24 @@ function sideBetButtons() {
   }
   $('bIn').style.order = 2; $('bOut').style.order = 2;
 }
+// Replay a logged shot exactly as it was (same table, balls, shaft, aim).
+async function replayLogged(e) {
+  phase = 'loading';
+  $('bet').style.display = 'none'; $('res').style.display = 'none'; $('rep').style.display = 'none';
+  const s = await workerCall({ replay: e.sh });
+  if (e.eff) s.effects = { ...e.eff, otherCue: shaftKey(e.sh.shaft) === 'carbon' ? 'wood' : 'carbon' };
+  showShot(s);
+  shot.call = e.call; shot.scored = e.right;
+  $('bet').style.display = 'none';
+  startPlayback();
+}
+const openTree = initTree({
+  $, workerCall, replay: replayLogged,
+  clothColor: (name) => (CLOTHS.find((c) => c.name === name) || CLOTHS[0]).c,
+  ballColor: (n) => BALLS[((n || 1) - 1) % 8][0],
+});
+if ($('bTree')) $('bTree').onclick = () => { $('rep').style.display = 'none'; openTree(); };
+if ($('treeLink')) $('treeLink').onclick = (e) => { e.preventDefault(); $('settings').style.display = 'none'; openTree(); };
 function openReport() { renderReport($('repBody')); $('rep').style.display = 'block'; }
 if ($('rep')) {
   $('bPat').onclick = openReport;
@@ -995,6 +1017,6 @@ renderScore();
 resize();
 drawMap(null);
 requestAnimationFrame(tick);
-if (MODE === 'describe') import('./describe.js?v=77e7e70fcd').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=7546d285e7').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };

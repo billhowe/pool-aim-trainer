@@ -12,7 +12,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 src = sorted((root / 'src').glob('*.js'))
 strip = lambda t: re.sub(r"(\./[a-z]+\.js|src/app\.js)\?v=[0-9a-f]+", r"\1", t)
 h = hashlib.sha1(b''.join(strip(p.read_text()).encode() for p in src)).hexdigest()[:10]
-pat = re.compile(r"(['\"])(\./(?:app|physics|shots|worker|describe|patterns)\.js)(?:\?v=[0-9a-f]+)?(['\"])")
+pat = re.compile(r"(['\"])(\./(?:app|physics|shots|worker|describe|patterns|tree)\.js)(?:\?v=[0-9a-f]+)?(['\"])")
 for p in src:
     t = p.read_text(); n = pat.sub(lambda m: f"{m[1]}{m[2]}?v={h}{m[3]}", t)
     if n != t: p.write_text(n)

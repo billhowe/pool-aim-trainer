@@ -1,6 +1,6 @@
 // Generates shots off the main thread.
-import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey, BALL_K } from './physics.js?v=77e7e70fcd';
-import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=77e7e70fcd';
+import { DEFAULTS, buildTable, applyConditions, SHAFTS, shaftKey, BALL_K } from './physics.js?v=7546d285e7';
+import { generateShot, makeWindow, runShot, pocketTarget, rng } from './shots.js?v=7546d285e7';
 
 const DEG = Math.PI / 180;
 
@@ -81,8 +81,49 @@ function customShot(table, setup, aim) {
   return { setup, theta, theta0, win, outcome, ghostOffsetDeg: win ? (win.center - theta0) / DEG : 0, errDeg: 0 };
 }
 
+// Logged shots, re-simulated for the shot tree and for replays. The physics
+// is deterministic, so the logged setup and aim give back the same shot.
+const tables = new Map();
+function tableFor(sh) {
+  const shaft = shaftKey(sh.shaft);
+  const key = [sh.cond, shaft, sh.ballK, sh.model].join('|');
+  if (!tables.has(key)) {
+    if (tables.size > 40) tables.clear();
+    tables.set(key, buildTable({ ...applyConditions({ ...DEFAULTS, bbModel: sh.model, endMass: SHAFTS[shaft].endMass }, sh.cond), throwK: sh.ballK ?? 1 }));
+  }
+  return tables.get(key);
+}
+function treePaths(sh) {
+  const table = tableFor(sh);
+  const r = runShot(table, sh.setup, sh.theta, { early: false, record: 1 / 60 });
+  const ev = r.sim.events.find((x) => x.type === 'ball');
+  const tc = ev ? ev.t : Infinity;
+  const xy = (p) => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4];
+  // The object ball's branch ends where it drops, or for a miss at its first
+  // rail or jaw contact: the direction it went, without the rebounds.
+  const end = r.sim.events.find((x) => x.t >= tc && x.id === 1 && (x.type === 'pocket' || (!r.made && (x.type === 'rail' || x.type === 'jaw'))));
+  const tEnd = end ? end.t : Infinity;
+  const cb = [], ob = [];
+  for (const f of r.sim.frames) {
+    if (f.t < tc) cb.push(xy(f.b[0].p));
+    else if (f.t < tEnd && f.b[1].s !== 'pocketed') ob.push(xy(f.b[1].p));
+  }
+  if (ev) { const pc = ev.a === 0 ? ev.p : ev.q, po = ev.a === 0 ? ev.q : ev.p; cb.push(xy(pc)); ob.unshift(xy(po)); }
+  if (end && end.type === 'pocket' && table.pockets[end.pocket]) ob.push(xy(table.pockets[end.pocket].C));
+  else if (end && end.p) ob.push(xy(end.p));
+  const pk = table.pockets[sh.setup.pocket];
+  return { cb, ob, made: r.made, pocket: pk ? xy(pk.C) : null, size: [table.P.L, table.P.W] };
+}
+
 self.onmessage = (e) => {
   const { id, settings, seed, custom } = e.data;
+  if (e.data.tree) { self.postMessage({ id, shot: e.data.tree.map((sh) => { try { return treePaths(sh); } catch { return null; } }) }); return; }
+  if (e.data.replay) {
+    const sh = e.data.replay;
+    const outcome = runShot(tableFor(sh), sh.setup, sh.theta, { early: false, record: 1 / 120 });
+    self.postMessage({ id, shot: { ...sh, outcome } });
+    return;
+  }
   const shaft = shaftKey(settings.shaft);
   const ballK = Number.isFinite(settings.ballK) ? settings.ballK : 1;
   const P = { ...applyConditions({ ...DEFAULTS, bbModel: settings.model, endMass: SHAFTS[shaft].endMass }, settings.cond), throwK: ballK };

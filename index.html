@@ -63,6 +63,17 @@ button:hover{background:rgba(255,255,255,.16)}
 #res .call{font:600 18px/1 'Barlow Condensed',sans-serif}
 #res ul{margin:8px 0 10px;padding-left:18px;font-size:15px;color:#dfe6df}
 #res li{margin:2px 0}
+#tree{left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,calc(100vw - 24px));height:calc(100vh - 40px);padding:12px 14px;display:none;z-index:31;font-size:14px;flex-direction:column}
+#tree[style*="block"]{display:flex!important}
+#tree .rhead{display:flex;justify-content:space-between;align-items:center;font:600 22px 'Barlow Condensed',sans-serif;margin-bottom:6px;gap:8px}
+#tree .rhead button{min-height:36px;font-size:14px}
+#tree .tw{font:400 14px system-ui,sans-serif;color:var(--mute)}
+#treeCv{flex:1;min-height:0;width:100%;border-radius:8px;cursor:pointer;touch-action:manipulation}
+#treeInfo{padding-top:8px;font-size:13.5px;line-height:1.45;max-height:40%;overflow:auto}
+#treeInfo .mute{color:var(--mute);margin:0}
+#treeInfo .tsel{display:flex;gap:10px;align-items:flex-start}
+#treeInfo .tipsv{flex:none}
+#treeInfo button{margin-top:6px;min-height:36px}
 #rep{left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto;padding:14px 16px;display:none;z-index:30;font-size:14px}
 #rep .rhead{display:flex;justify-content:space-between;align-items:center;font:600 22px 'Barlow Condensed',sans-serif;margin-bottom:6px}
 #rep .rhead button{min-height:36px;font-size:14px}
@@ -140,7 +151,7 @@ button:hover{background:rgba(255,255,255,.16)}
   <label><span class="lab">Replay speed</span>
     <select id="optSpeed"><option value="1" selected>Real time</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select></label>
   <p>Hold a drag or swipe: down to stand up over the shot, sideways for a side view (a trackpad scroll or holding ↓ also works). Let go and the view sinks back to the cue. The aim never moves.</p>
-  <p><a href="#" id="patLink">Your patterns</a>: where your calls go wrong</p>
+  <p><a href="#" id="patLink">Your patterns</a>: where your calls go wrong · <a href="#" id="treeLink">Shot tree</a>: every shot from your view</p>
   <p><a href="about.html">About</a> this trainer and its physics sources</p>
   <button id="resetScore">Reset score</button>
 </div>
@@ -181,12 +192,18 @@ button:hover{background:rgba(255,255,255,.16)}
 </div>
 
 <div id="rep" class="hud card" role="dialog" aria-label="Your patterns">
-  <div class="rhead"><b>Your patterns</b><span><button id="repClear">Clear history</button> <button id="repClose" aria-label="Close">✕</button></span></div>
+  <div class="rhead"><b>Your patterns</b><span><button id="bTree">Shot tree</button> <button id="repClear">Clear history</button> <button id="repClose" aria-label="Close">✕</button></span></div>
   <div id="repBody"></div>
+</div>
+
+<div id="tree" class="hud card" role="dialog" aria-label="Shot tree">
+  <div class="rhead"><b>Shot tree</b><span><label class="tw"><input type="checkbox" id="treeWrong"> Wrong calls only</label> <button id="treeClose" aria-label="Close">✕</button></span></div>
+  <canvas id="treeCv" aria-label="Every logged shot drawn from the shooter's view"></canvas>
+  <div id="treeInfo"></div>
 </div>
 
 <div id="status" class="hud card">Setting up a shot…</div>
 
-<script type="module" src="src/app.js?v=77e7e70fcd"></script>
+<script type="module" src="src/app.js?v=7546d285e7"></script>
 </body>
 </html>
