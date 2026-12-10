@@ -101,7 +101,7 @@ const RULES = {
   squirt: 'Side spin pushes the cue ball away from the side you hit: aim a little toward the spin side, more when you hit hard.',
   swerve: 'With the butt raised, a soft shot curves back toward the spin side: on slow, long shots use less squirt correction.',
   spin: 'Side spin moves the cue ball and the object ball: squirt, swerve and throw together. Judge where the cue ball really goes.',
-  power: 'Speed changes the shot: softer strokes throw more and roll off on the cloth, harder ones squirt more and skid. Judge the shot at the speed shown.',
+  power: 'Speed changes the shot: softer strokes throw more, swerve more, and drift on the cloth; squirt hardly changes with speed. Judge the shot at the speed shown.',
   cue: 'Know your shaft: carbon fiber squirts about a third less than wood, so it needs less correction.',
 };
 

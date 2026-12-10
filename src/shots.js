@@ -1,6 +1,6 @@
 // Shot generation and make-window search. Every answer comes from running
 // the full simulation; nothing here decides make/miss geometrically.
-import { makeBall, strike, simulate } from './physics.js?v=d88d03b7ca';
+import { makeBall, strike, simulate } from './physics.js?v=5d93da2349';
 
 const DEG = Math.PI / 180;
 
