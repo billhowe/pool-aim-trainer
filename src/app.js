@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { logShot, renderReport, clearLog } from './patterns.js?v=9689d9541d';
-import { initTree } from './tree.js?v=9689d9541d';
-import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=9689d9541d';
+import { logShot, renderReport, clearLog } from './patterns.js?v=3e4e0016d5';
+import { initTree } from './tree.js?v=3e4e0016d5';
+import { DEFAULTS, CONDITIONS, SHAFTS, TIP_R, shaftKey, BALL_K, ballWord, ballDirt, applyConditions, lagTime, cushionE, buildTable, makeBall, strike } from './physics.js?v=3e4e0016d5';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const DEG = Math.PI / 180;
@@ -452,7 +452,7 @@ function drawMap(shot, trails) {
 }
 
 // Dr. Dave's speed categories (drdavepoolinfo.com/faq/speed/typical)
-function powerWord(v) { return v < 0.45 ? 'Soft touch' : v < 0.9 ? 'Slow' : v < 1.9 ? 'Medium' : v < 3.2 ? 'Fast' : 'Power'; }
+function powerWord(v) { return v < 0.9 ? 'Soft' : v < 1.9 ? 'Medium' : 'Hard'; } // Dr. Dave's slow/medium/fast cut-offs
 
 // ------------------------------------------------------------------ camera rig
 let rig = null; // { eye, fwd, baseYaw, basePitch }
@@ -590,7 +590,7 @@ let pending = new Map();
 let reqId = 0;
 function workerCall(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./worker.js?v=9689d9541d', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=3e4e0016d5', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const r = pending.get(e.data.id); pending.delete(e.data.id); r && r(e.data.shot); };
   }
   const id = ++reqId;
@@ -1047,6 +1047,6 @@ requestAnimationFrame(tick);
 mapRot = NARROW.matches ? 1 : 0;
 try { drawMap(null, null); } catch { /* table not ready */ }
 drawTip(0, 0);
-if (MODE === 'describe') import('./describe.js?v=9689d9541d').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
+if (MODE === 'describe') import('./describe.js?v=3e4e0016d5').then((m) => m.init({ workerCall, pickShaft, pickBallK, showShot, startPlayback, settings, $, get phase() { return phase; }, set phase(v) { phase = v; } }));
 else newShot();
 window.__pat = { get shot() { return shot; }, get phase() { return phase; }, get look() { return look; }, bet, showShot };

@@ -3,7 +3,7 @@
 // to contact (they spread with squirt and swerve). From where each object ball
 // really sat, its path is drawn green (you called it right) or red (wrong).
 // Tap a path to pick out that shot; tap it again to clear.
-import { loadLog, GROUPS, ORDER } from './patterns.js?v=9689d9541d';
+import { loadLog, GROUPS, ORDER } from './patterns.js?v=3e4e0016d5';
 
 const MAXN = 300; // most recent shots drawn
 const R = 0.028575;
@@ -130,7 +130,7 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     info.innerHTML = `<div class="tsel">${tip}<div>
       <b style="color:${e.right ? 'var(--in)' : 'var(--out)'}">You called ${WORDS[e.call] || e.call}; it was ${e.truth === 'in' ? 'in' : WORDS[e.truth] || e.truth}.</b><br>
       Cut ${e.cut.toFixed(0)}° · cue ball to object ball ${cm(e.dist)} · object ball to pocket ${cm(e.pdist)}<br>
-      ${e.speedWord} (${(e.speed || 0).toFixed(1)} m/s) · cue up ${(e.el || 0).toFixed(0)}°<br>
+      ${e.speed != null ? (e.speed < 0.9 ? 'Soft' : e.speed < 1.9 ? 'Medium' : 'Hard') : e.speedWord} (${(e.speed || 0).toFixed(1)} m/s) · cue up ${(e.el || 0).toFixed(0)}°<br>
       Cloth: ${e.condName.toLowerCase()}${e.sh.cloth ? ` (${e.sh.cloth})` : ''} · Balls: ${e.ballK < 0.87 ? 'clean' : e.ballK < 1.3 ? 'used' : 'dirty'} · Cue: ${e.shaft === 'carbon' ? 'carbon fiber' : 'wood'}<br>
       ${mat ? `What mattered: ${mat.length ? mat.map((k) => MW[k]).join(', ') : 'nothing small'}.` : ''}
       </div></div><button id="treeReplay">Replay on the table</button>`;

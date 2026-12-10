@@ -41,10 +41,11 @@ export const GROUPS = [
   ['Cut angle', (e) => (e.cut < 8 ? 'Nearly straight (under 8°)' : e.cut < 15 ? 'Small cut (8–15°)' : e.cut < 35 ? 'Medium cut (15–35°)' : 'Thin cut (35° and up)')],
   ['Distance, cue ball to object ball', (e) => (e.dist < 0.6 ? 'Short (under 0.6 m)' : e.dist < 1.2 ? 'Medium (0.6–1.2 m)' : 'Long (1.2 m and up)')],
   ['Distance, object ball to pocket', (e) => (e.pdist == null ? null : e.pdist < 0.5 ? 'Near the pocket (under 0.5 m)' : e.pdist < 1.2 ? 'Mid-table (0.5–1.2 m)' : 'Far (1.2 m and up)')],
-  ['Speed', (e) => e.speedWord],
+  // Three speed bands (Dr. Dave's slow / medium / fast cut-offs, 0.9 and 1.9 m/s)
+  ['Speed', (e) => (e.speed != null ? (e.speed < 0.9 ? 'Soft' : e.speed < 1.9 ? 'Medium' : 'Hard') : ({ 'Soft touch': 'Soft', Slow: 'Soft', Fast: 'Hard', Power: 'Hard' }[e.speedWord] || e.speedWord))],
   ['Side spin', (e) => (Math.abs(e.a) < 0.1 ? 'No side spin' : e.inside ? 'Inside english' : 'Outside english')],
   ['Top or bottom', (e) => (e.b < -0.15 ? 'Draw' : e.b > 0.15 ? 'Follow' : 'Centre (stun)')],
-  ['Table', (e) => e.condName],
+  ['Table', (e) => (e.condName == null ? null : e.condName === 'Bar box' ? 'Bar box' : `${e.condName} cloth`)],
   ['Balls', (e) => (e.ballK == null ? null : e.ballK < 0.87 ? 'Clean balls' : e.ballK < 1.3 ? 'Used balls' : 'Dirty balls')],
   ['Shaft', (e) => e.shaftName],
 ];
@@ -65,11 +66,11 @@ export const ORDER = {
   'Cut angle': ['Nearly straight (under 8°)', 'Small cut (8–15°)', 'Medium cut (15–35°)', 'Thin cut (35° and up)'],
   'Distance, cue ball to object ball': ['Short (under 0.6 m)', 'Medium (0.6–1.2 m)', 'Long (1.2 m and up)'],
   'Distance, object ball to pocket': ['Near the pocket (under 0.5 m)', 'Mid-table (0.5–1.2 m)', 'Far (1.2 m and up)'],
-  Speed: ['Soft touch', 'Slow', 'Medium', 'Fast', 'Power'],
+  Speed: ['Soft', 'Medium', 'Hard'],
   'Side spin': ['No side spin', 'Inside english', 'Outside english'],
   'Top or bottom': ['Draw', 'Centre (stun)', 'Follow'],
   Balls: ['Clean balls', 'Used balls', 'Dirty balls'],
-  Table: ['Fast', 'Standard', 'Slow', 'Bar box'], // by rolling friction, lowest first
+  Table: ['Fast cloth', 'Standard cloth', 'Slow cloth', 'Bar box'], // by rolling friction, lowest first
   Shaft: ['Wood shaft', 'Carbon-fiber shaft'],
 };
 // Plain-language tendency and the fix. A thick lean means your eye accepts
@@ -90,7 +91,8 @@ const WHEN = {
   'Medium cut (15–35°)': 'On medium cuts (15–35°)', 'Thin cut (35° and up)': 'On thin cuts (35° and up)',
   'Near the pocket (under 0.5 m)': 'With the object ball near the pocket (under 0.5 m)', 'Mid-table (0.5–1.2 m)': 'With the object ball 0.5–1.2 m from the pocket', 'Far (1.2 m and up)': 'With the object ball far from the pocket (1.2 m and up)',
   'Short (under 0.6 m)': 'On short shots (under 0.6 m)', 'Medium (0.6–1.2 m)': 'At medium distance (0.6–1.2 m)', 'Long (1.2 m and up)': 'On long shots (1.2 m and up)',
-  'Soft touch': 'At soft-touch speed', Slow: 'At slow speed', Medium: 'At medium speed', Fast: 'At fast speed', Power: 'At power speed',
+  Soft: 'On soft shots', Medium: 'At medium speed', Hard: 'On hard shots',
+  'Fast cloth': 'On fast cloth', 'Standard cloth': 'On standard cloth', 'Slow cloth': 'On slow cloth', 'Bar box': 'On the bar box',
   'No side spin': 'With no side spin', 'Inside english': 'With inside english', 'Outside english': 'With outside english',
   Draw: 'With draw', 'Centre (stun)': 'With a centre (stun) hit', Follow: 'With follow',
   'Clean balls': 'With clean balls', 'Used balls': 'With used balls', 'Dirty balls': 'With dirty balls',
