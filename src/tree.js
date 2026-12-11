@@ -3,7 +3,7 @@
 // to contact (they spread with squirt and swerve). From where each object ball
 // really sat, its path is drawn green (you called it right) or red (wrong).
 // Tap a path to pick out that shot; tap it again to clear.
-import { loadLog, GROUPS, ORDER } from './patterns.js?v=2737f6895a';
+import { loadLog, GROUPS, ORDER } from './patterns.js?v=0ac6489824';
 
 const MAXN = 300; // most recent shots drawn
 const R = 0.028575;
@@ -16,11 +16,14 @@ const MW = { squirt: 'squirt', swerve: 'swerve', throw: 'throw', deflection: 'sh
 const SHORT = { 'Cut angle': 'Cut', 'Distance, cue ball to object ball': 'Cue ball to object ball', 'Distance, object ball to pocket': 'Object ball to pocket', 'Top or bottom': 'Top or bottom', Table: 'Cloth', Shaft: 'Cue', 'CB path': 'CB path' };
 const FILTERS = [
   ['Your call', (e) => (e.right ? 'Right' : 'Wrong'), ['Wrong', 'Right']],
+  // Aids: always listed, even when every shot so far has the same value.
+  ['Cheat', (e) => (e.cheat ? 'Cheat on' : 'Cheat off'), ['Cheat off', 'Cheat on'], false, true],
+  ['CB path', (e) => (e.cbPath == null ? null : e.cbPath ? 'CB path shown' : 'CB path hidden'), ['CB path hidden', 'CB path shown'], false, true],
   ...GROUPS.slice(0, 1).map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
   // Which way the object ball goes as seen from behind the cue (from the
   // target pocket's position in the shooter's frame; under 1 degree = straight).
   ['Cut direction', (e) => e._dir || null, ['Left', 'Straight', 'Right']],
-  ...GROUPS.slice(1).map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
+  ...GROUPS.slice(1).filter(([t]) => t !== 'CB path').map(([t, f]) => [SHORT[t] || t, f, ORDER[t] || []]),
   ['What mattered', (e) => (e.eff && e.eff.m ? Object.keys(MW).filter((k) => e.eff.m[k]) : null), Object.keys(MW)],
   // The pattern report's "decided it" test (the effect removed entirely, or
   // the other shaft). Shown only when a Big finding sets it, so the tree
@@ -38,19 +41,21 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
   const box = $('tree');
   if (!box) return () => {};
   const cv = $('treeCv'), info = $('treeInfo');
-  let items = [], sel = -1, view = null, fsel = {};
+  let items = [], sel = -1, view = null, fsel = {}, opened = false;
 
   async function open(preset) {
     box.style.display = 'block';
     // A Big finding opens the tree with its filters set (keys are pattern
     // report group titles or tree filter names).
+    // Cheat shots are unscored, so they start hidden; the Cheat filter shows them.
+    if (!opened) { fsel = { Cheat: 'Cheat off' }; opened = true; }
     if (preset && typeof preset === 'object' && !(preset instanceof Event)) {
-      fsel = {};
+      fsel = { Cheat: 'Cheat off' };
       for (const [k, v] of Object.entries(preset)) fsel[SHORT[k] || k] = v;
       if ($('treeFilt')) $('treeFilt').style.display = 'flex';
     }
     sel = -1; info.innerHTML = '';
-    const log = loadLog().filter((e) => e.sh && !e.cheat).slice(-MAXN); // Cheat-on calls left out
+    const log = loadLog().filter((e) => e.sh).slice(-MAXN);
     if (!log.length) {
       items = []; draw();
       info.innerHTML = '<p class="mute">No shots in the tree yet. Shots are added from now on, each one as you call it.</p>';
@@ -172,10 +177,11 @@ export function initTree({ $, workerCall, replay, clothColor, ballColor }) {
     const box2 = $('treeFilt'); if (!box2) return;
     const all = items.map((it) => it.e);
     box2.innerHTML = '';
-    for (const [t, f, order, hidden] of FILTERS) {
+    for (const [t, f, order, hidden, always] of FILTERS) {
       if (hidden && !fsel[t]) continue;
       const seen = new Set();
       for (const e of all) { const v = f(e); if (Array.isArray(v)) { v.forEach((x) => seen.add(x)); if (!v.length) seen.add('nothing small'); } else if (v != null) seen.add(v); }
+      if (always) order.forEach((v) => seen.add(v));
       if (seen.size < 2 && !fsel[t]) continue;
       const vals = [...seen].sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
       const lab = document.createElement('label');
