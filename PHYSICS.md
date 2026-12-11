@@ -225,22 +225,47 @@ The simulation uses fixed 0.2 ms steps:
 
 ## 8. How shots and the make window are built
 
-Each shot is built in four steps:
+Each shot is built in six steps:
 
-1. Pick a random pocket, object-ball spot, cut angle, distance, tip offset
-   (within the 0.5 R miscue limit) and cue-ball speed. Speeds use Dr. Dave's
-   [categories](https://drdavepoolinfo.com/faq/speed/typical/): 45 % slow
-   (0.5–0.9 m/s), 40 % medium (0.9–1.6), 15 % fast (1.9–2.6). About 20 % of
-   shots are short draw shots at 1.3–2.2 m/s. Shots too soft for the object
-   ball to reach the pocket are skipped.
-2. Sweep the cue direction outward from the ghost-ball line, running the full
+1. Decide the shot type once per shot: 20 % soft, 16 % draw, the rest
+   ordinary. (Deciding per layout attempt skewed the mix, because short
+   layouts are rejected at different rates.) Pick a random pocket,
+   object-ball spot, cut angle and distance. Soft shots get a short layout
+   (object ball within 0.4 m of the pocket, cue ball within 0.45 m of the
+   ghost ball), because a soft hit cannot send the object ball far: at
+   0.9 m/s a centre-ball cue ball rolls at 0.64 m/s after sliding, and a 30°
+   cut then sends the object ball only about half a metre. Draw shots are
+   short too (within 0.75 m).
+2. Pick the cue-ball speed. vNeed is the least speed that gets the object
+   ball to the pocket (rolling losses, 5/7 kept through each slide-to-roll,
+   15 % distance margin). Soft shots are played at 1.0–1.2 × vNeed ("just
+   enough"); draw shots at 1.3–2.2 m/s; the rest are medium (0.9–1.6 m/s,
+   75 %) or hard (1.9–2.6 m/s, 25 %), raised to 1.15–1.5 × vNeed when that is
+   not enough. Speed words follow Dr. Dave's
+   [categories](https://drdavepoolinfo.com/faq/speed/typical/): soft under
+   0.9, medium 0.9–1.9, hard 1.9 m/s and up. Long layouts need medium or
+   hard speed, so the realised mix (medium difficulty, standard cloth, 120
+   shots) is about 8 % soft, 63 % medium, 28 % hard.
+3. Pick the tip position to suit the speed, with side spin and top/bottom
+   chosen separately. With t running 0 to 1 from 0.6 to 2.2 m/s:
+   top/bottom is centre 30 % of the time, else follow (60 %) or draw of
+   (0.1 + 0.1t) to (0.25 + 0.25t) R; side spin is used on (20 + 40t) % of
+   shots, 0.05 to (0.2 + 0.3t) R. Draw shots use 0.3–0.5 R below centre and
+   up to 0.15 R side. Everything stays within the 0.5 R miscue limit. Soft
+   shots keep some side spin because squirt and throw still move the aim.
+   These shares are judgement about typical play, not measured data; the
+   reason for scaling with speed is that side spin moves the cue ball's
+   final position little on slower shots (removing ≥ 0.2 R of side moved it
+   a median 4 in at medium speed against 27 in at hard speed, in 200
+   simulated shots).
+4. Sweep the cue direction outward from the ghost-ball line, running the full
    simulation at each step, until a make is found. Then bisect both edges to
    about 0.001°. Window probes stop early when the object ball hits a rail,
    and they ignore the cue ball after first contact.
-3. Place the shot inside the window (a make) or outside it (a miss) by a set
+5. Place the shot inside the window (a make) or outside it (a miss) by a set
    number of millimetres of ghost-ball position. Difficulty sets that number:
    easy 5–16 mm, medium 2.5–9 mm, hard 0.5–4 mm.
-4. Re-run the chosen shot in full, cue ball included. That run decides the
+6. Re-run the chosen shot in full, cue ball included. That run decides the
    bet, and it is the run you watch.
 
 ### Stroke animation and bridge hand (display only)

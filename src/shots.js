@@ -1,15 +1,18 @@
 // Shot generation and make-window search. Every answer comes from running
 // the full simulation; nothing here decides make/miss geometrically.
-import { makeBall, strike, simulate } from './physics.js?v=0ac6489824';
+import { makeBall, strike, simulate } from './physics.js?v=42a13f7568';
 
 const DEG = Math.PI / 180;
 
 export function rng(seed) {
   let s = seed >>> 0 || 1;
-  return () => {
+  const next = () => {
     s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
     return s / 4294967296;
   };
+  // Warm up: xorshift's first outputs from nearby seeds are nearly equal.
+  for (let i = 0; i < 8; i++) next();
+  return next;
 }
 
 // Point the object ball should be sent toward to enter a pocket.
@@ -91,6 +94,11 @@ export function generateShot(table, rand, opts = {}) {
   const P = table.P;
   const { R, L, W } = P;
   const diff = DIFF[opts.difficulty || 'medium'];
+  // Shot type is decided once per shot, not per layout attempt: soft and
+  // draw shots need short layouts, which are rejected more or less often
+  // than others, so deciding per attempt skewed the mix (draw shots came out
+  // about 40% instead of 20%, soft shots about 0%).
+  const wantSoft = rand() < 0.2, wantDraw = !wantSoft && rand() < 0.2;
   for (let attempt = 0; attempt < 400; attempt++) {
     const pocket = Math.floor(rand() * 6);
     const pk = table.pockets[pocket];
@@ -106,55 +114,73 @@ export function generateShot(table, rand, opts = {}) {
       else if (side === 2) ob[0] = R + gap; else ob[0] = L - R - gap;
       onRail = true;
     }
+    // 1 shot in 5 is a soft shot. Physics allows that only on short
+    // layouts: at 0.9 m/s a centre-ball cue ball rolls 0.6 m/s after
+    // sliding, and a 30 degree cut then sends the object ball about half a
+    // metre. So a soft shot gets a short layout (object ball within 0.4 m
+    // of the pocket, cue ball within 0.45 m of it).
+    const softShot = wantSoft && attempt < 300;
     const toP = [tgt[0] - ob[0], tgt[1] - ob[1]];
     const dP = Math.hypot(...toP);
-    if (dP < 0.2 || dP > diff.dP) continue;
+    if (dP < 0.2 || dP > (softShot ? Math.min(0.4, diff.dP) : diff.dP)) continue;
     const u = [toP[0] / dP, toP[1] / dP];
     // Reject side-pocket shots from too shallow an angle (they cannot drop).
     if (pk.kind === 'side' && Math.abs(u[0] * pk.u[0] + u[1] * pk.u[1]) < 0.55) continue;
     const ghost = [ob[0] - 2 * R * u[0], ob[1] - 2 * R * u[1]];
     const cut = (rand() * 62) * DEG * (rand() < 0.5 ? -1 : 1);
-    // About 20% of shots are deliberate draw shots: low tip, firm, short.
+    // About 16% of shots (20% of the non-soft ones) are deliberate draw shots: low tip, firm, short.
     // Draw wears off quickly under sliding friction (it is gone after
     // roughly 12/7 of the slip distance), so it only survives to the object
     // ball on short, firm shots, as on a real table.
-    const drawShot = rand() < 0.2;
-    const dHi = drawShot ? Math.min(0.75, diff.dist[1]) : diff.dist[1];
+    const drawShot = wantDraw && attempt < 300;
+    const dHi = softShot ? Math.min(0.45, diff.dist[1]) : drawShot ? Math.min(0.75, diff.dist[1]) : diff.dist[1];
     const dist = diff.dist[0] + Math.sqrt(rand()) * (dHi - diff.dist[0]); // sqrt: more long shots (many long ones do not fit the table)
     const ang = Math.atan2(u[1], u[0]) + cut;
     const cb = [ghost[0] - dist * Math.cos(ang), ghost[1] - dist * Math.sin(ang)];
     const m = R + 0.03;
     if (cb[0] < m || cb[0] > L - m || cb[1] < m || cb[1] > W - m) continue;
     if (Math.hypot(cb[0] - ob[0], cb[1] - ob[1]) < 4 * R) continue;
-    // Tip position: inside the miscue limit (|offset| <= 0.5 R)
+    // Cue ball speed first, then the tip position, which a player picks to
+    // suit the speed. Speed words are Dr. Dave's: soft under 0.9, medium
+    // 0.9-1.9, hard 1.9 m/s and up. vNeed is the least cue ball speed that
+    // gets the object ball to the pocket (rolling losses only, 5/7 kept
+    // through each slide-to-roll, 15% margin). A soft shot is played at
+    // 1.0-1.2 times vNeed ("just enough"); other shots are medium (75%) or
+    // hard (25%), raised to 1.15-1.5 times vNeed when that is not enough.
+    // Draw shots are medium to medium-firm.
+    const muG = P.muR * P.g, cc = Math.max(0.2, Math.cos(cut));
+    const vNeed = Math.sqrt((2 * muG * dP * 1.15) / (cc * 5 / 7) ** 2 + 2 * muG * dist) * 7 / 5;
+    let vCB = drawShot ? 1.3 + rand() * 0.9
+      : softShot ? Math.max(0.45, vNeed * (1 + 0.2 * rand()))
+      : rand() < 0.75 ? 0.9 + rand() * 0.7 : 1.9 + rand() * 0.7;
+    if (vCB < vNeed) vCB = vNeed * (1.15 + 0.35 * rand());
+    if (vCB > 3.6) continue;
+    // Tip position (fractions of R; a = side, b = top/bottom), picked
+    // separately and scaled with speed, the way a player saves spin for
+    // shots where it changes the cue ball's path. t runs 0 to 1 from
+    // 0.6 to 2.2 m/s.
+    //   top/bottom: 30% centre; else follow (60%) or draw, magnitude
+    //     (0.1 + 0.1t) to (0.25 + 0.25t);
+    //   side: used on (20 + 40t)% of shots, magnitude 0.05 to (0.2 + 0.3t).
+    // Soft shots keep some side spin, since squirt and throw still move the
+    // aim. The shares are judgement, not measured play. Kept inside the
+    // miscue limit (offset <= 0.5 R).
+    const t = Math.max(0, Math.min(1, (vCB - 0.6) / 1.6));
     let a = 0, b = 0;
     if (drawShot) {
       b = -(0.3 + rand() * 0.2);
       a = opts.english !== false ? (rand() - 0.5) * 0.3 : 0;
-    } else if (opts.english !== false) {
-      const r = 0.5 * Math.sqrt(rand()), t = rand() * 2 * Math.PI;
-      a = r * Math.cos(t); b = r * Math.sin(t);
-      if (rand() < 0.25) a = 0;
     } else {
-      b = (rand() - 0.5) * 0.8;
+      if (rand() >= 0.3) {
+        const lo = 0.1 + 0.1 * t, hi = 0.25 + 0.25 * t;
+        b = (lo + rand() * (hi - lo)) * (rand() < 0.6 ? 1 : -1);
+      }
+      if (opts.english !== false && rand() < 0.2 + 0.4 * t) {
+        const hi = 0.2 + 0.3 * t;
+        a = (0.05 + rand() * (hi - 0.05)) * (rand() < 0.5 ? 1 : -1);
+      }
     }
-    // Cue ball speed, using Dr. Dave's categories: slow 0.45-0.9, medium
-    // 0.9-1.9, fast 1.9-3.2 m/s. 45% slow, 40% medium, 15% fast;
-    // draw shots are medium to medium-fast. The stick speed is backed out of the
-    // impact model for this tip position.
-    const sr = rand();
-    let vCB = drawShot ? 1.3 + rand() * 0.9
-      : sr < 0.45 ? 0.5 + rand() * 0.4 : sr < 0.85 ? 0.9 + rand() * 0.7 : 1.9 + rand() * 0.7;
-    // A player hits harder when the object ball has far to go: if the drawn
-    // speed could not get the object ball to the pocket (rolling losses only,
-    // 5/7 kept through slide-to-roll), raise it to 1.15-1.5 times the minimum.
-    // Without this, long thin cuts were almost always rejected.
-    {
-      const muG = P.muR * P.g, cc = Math.max(0.2, Math.cos(cut));
-      const vNeed = Math.sqrt((2 * muG * dP * 1.15) / (cc * 5 / 7) ** 2 + 2 * muG * dist) * 7 / 5;
-      if (vCB < vNeed) vCB = vNeed * (1.15 + 0.35 * rand());
-      if (vCB > 3.6) continue;
-    }
+    { const r = Math.hypot(a, b); if (r > 0.5) { a *= 0.5 / r; b *= 0.5 / r; } }
     let el = (2 + rand() * 4) * DEG; // cue elevation, typical 2-6 degrees
     // If the cue ball is near a rail behind the shot, the butt must clear
     // the rail, so raise the elevation as a player would (this adds swerve).
@@ -184,7 +210,7 @@ export function generateShot(table, rand, opts = {}) {
     }
     const probe = makeBall(0, 0, 0);
     const V0 = vCB / strike(probe, { theta: 0, a, b, V0: 1, el }, P).speed;
-    const setup = { cb, ob, pocket, a, b, V0, el, cut: cut / DEG, drawShot, onRail };
+    const setup = { cb, ob, pocket, a, b, V0, el, cut: cut / DEG, drawShot, softShot, onRail, vCB };
     // Cue direction aimed at the ghost ball centre, ignoring squirt/throw/swerve
     const theta0 = Math.atan2(ghost[1] - cb[1], ghost[0] - cb[0]);
     const win = makeWindow(table, setup, theta0);
